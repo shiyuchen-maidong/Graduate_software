@@ -1271,6 +1271,49 @@
     -fx-padding: 1px 0 0 0;
 }
 
+.review-history-scroll,
+.review-history-scroll > .viewport {
+    -fx-background-color: transparent;
+}
+
+.review-history-scroll {
+    -fx-padding: 0;
+    -fx-border-color: transparent;
+}
+
+.plan-image-strip {
+    -fx-padding: 2px 0 0 0;
+}
+
+.plan-image-thumb,
+.plan-image-preview {
+    -fx-effect: dropshadow(gaussian, rgba(62, 50, 28, 0.18), 5, 0.1, 0, 1);
+}
+
+.plan-image-pane {
+    -fx-padding: 4px 0 0 0;
+}
+
+.plan-image-remove {
+    -fx-background-color: #f9e5de;
+    -fx-text-fill: #9c4b3d;
+    -fx-font-size: 10px;
+    -fx-font-weight: 700;
+    -fx-padding: 2px 8px;
+    -fx-background-radius: 999px;
+    -fx-cursor: hand;
+}
+
+.today-plan-image-button {
+    -fx-background-color: #eef2f0;
+    -fx-text-fill: #2f6f73;
+    -fx-font-size: 10px;
+    -fx-font-weight: 700;
+    -fx-padding: 1px 7px;
+    -fx-background-radius: 999px;
+    -fx-cursor: hand;
+}
+
 .today-plan-check .box,
 .plan-completed-check .box {
     -fx-background-color: #fffdf8;

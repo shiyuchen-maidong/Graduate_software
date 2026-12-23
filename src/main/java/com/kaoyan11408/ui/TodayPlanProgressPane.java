@@ -1,7 +1,9 @@
 package com.kaoyan11408.ui;
 
 import com.kaoyan11408.db.DataAccessException;
+import com.kaoyan11408.model.QuestionImage;
 import com.kaoyan11408.model.StudyPlan;
+import com.kaoyan11408.model.StudyPlanImage;
 import com.kaoyan11408.service.StudyPlanProgress;
 import com.kaoyan11408.service.StudyPlanService;
 import com.kaoyan11408.service.ValidationException;
@@ -10,6 +12,7 @@ import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.geometry.Pos;
 import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
@@ -165,6 +168,13 @@ public final class TodayPlanProgressPane extends VBox {
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
         HBox row = new HBox(8.0, box, meta);
+        List<StudyPlanImage> images = planService.images(plan.id());
+        if (!images.isEmpty()) {
+            Button imageButton = new Button("图片 " + images.size());
+            imageButton.getStyleClass().add("today-plan-image-button");
+            imageButton.setOnAction(event -> openImages(images));
+            row.getChildren().add(imageButton);
+        }
         if (!conflicts.isEmpty()) {
             Label conflict = new Label("时间冲突");
             conflict.getStyleClass().add("today-plan-conflict");
@@ -179,6 +189,16 @@ public final class TodayPlanProgressPane extends VBox {
             row.getStyleClass().add("completed");
         }
         return row;
+    }
+
+    private void openImages(List<StudyPlanImage> images) {
+        List<QuestionImage> viewerImages = images.stream()
+                .map(StudyPlanImage::asQuestionImage)
+                .toList();
+        ImageViewer.showAll(
+                getScene() == null ? null : getScene().getWindow(),
+                viewerImages, 0,
+                getScene() == null ? List.of() : List.copyOf(getScene().getStylesheets()));
     }
 
     private CheckBox checkBox(StudyPlan plan) {

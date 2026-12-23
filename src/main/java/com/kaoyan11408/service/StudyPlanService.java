@@ -1,7 +1,9 @@
 package com.kaoyan11408.service;
 
+import com.kaoyan11408.model.NewImage;
 import com.kaoyan11408.model.StudyPlan;
 import com.kaoyan11408.model.StudyPlanDraft;
+import com.kaoyan11408.model.StudyPlanImage;
 import com.kaoyan11408.repository.StudyPlanRepository;
 
 import java.time.Clock;
@@ -17,6 +19,7 @@ import java.util.Map;
 import java.util.Objects;
 
 public final class StudyPlanService {
+    public static final int MAX_IMAGES = 6;
     private static final DateTimeFormatter INPUT_TIME = DateTimeFormatter.ofPattern("H:mm");
     private static final DateTimeFormatter OUTPUT_TIME = DateTimeFormatter.ofPattern("HH:mm");
 
@@ -47,23 +50,45 @@ public final class StudyPlanService {
     }
 
     public StudyPlan create(StudyPlanDraft draft) {
+        return create(draft, List.of());
+    }
+
+    public StudyPlan create(StudyPlanDraft draft, List<NewImage> images) {
         StudyPlanDraft normalized = normalize(draft);
         ensureNoOverlap(normalized, null);
-        return repository.insert(normalized, LocalDateTime.now(clock).withNano(0));
+        List<NewImage> checkedImages = validateImages(images);
+        LocalDateTime now = LocalDateTime.now(clock).withNano(0);
+        StudyPlan saved = repository.insert(normalized, now);
+        if (!checkedImages.isEmpty()) {
+            repository.replaceImages(saved.id(), checkedImages, now);
+        }
+        return saved;
     }
 
     public StudyPlan update(long id, StudyPlanDraft draft) {
+        return update(id, draft, null);
+    }
+
+    public StudyPlan update(long id, StudyPlanDraft draft, List<NewImage> images) {
         if (repository.findById(id).isEmpty()) {
             throw new ValidationException("学习计划不存在或已被删除");
         }
         StudyPlanDraft normalized = normalize(draft);
         ensureNoOverlap(normalized, id);
+        List<NewImage> checkedImages = images == null ? null : validateImages(images);
         LocalDateTime now = LocalDateTime.now(clock).withNano(0);
         if (!repository.update(id, normalized, now)) {
             throw new ValidationException("学习计划不存在或已被删除");
         }
+        if (checkedImages != null) {
+            repository.replaceImages(id, checkedImages, now);
+        }
         return repository.findById(id)
                 .orElseThrow(() -> new ValidationException("学习计划不存在或已被删除"));
+    }
+
+    public List<StudyPlanImage> images(long planId) {
+        return repository.findImages(planId);
     }
 
     public boolean delete(long id) {
@@ -106,6 +131,27 @@ public final class StudyPlanService {
             throw new ValidationException("结束时间不能早于开始时间");
         }
         return new StudyPlanDraft(date, subject, title, content, start, end);
+    }
+
+    private static List<NewImage> validateImages(List<NewImage> images) {
+        if (images == null || images.isEmpty()) {
+            return List.of();
+        }
+        if (images.size() > MAX_IMAGES) {
+            throw new ValidationException("每个学习计划最多添加 " + MAX_IMAGES + " 张图片");
+        }
+        for (NewImage image : images) {
+            if (image == null || image.data() == null || image.data().length == 0) {
+                throw new ValidationException("图片内容不能为空");
+            }
+            if (image.data().length > QuestionService.MAX_IMAGE_BYTES) {
+                throw new ValidationException("单张图片不能超过 8MB");
+            }
+            if (image.width() <= 0 || image.height() <= 0) {
+                throw new ValidationException("图片尺寸不正确");
+            }
+        }
+        return List.copyOf(images);
     }
 
     private void ensureNoOverlap(StudyPlanDraft draft, Long excludeId) {

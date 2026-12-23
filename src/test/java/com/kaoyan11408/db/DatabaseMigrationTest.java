@@ -37,6 +37,7 @@ class DatabaseMigrationTest {
         assertThat(tables).contains(
                 "questions", "review_logs", "study_logs", "settings", "question_images",
                 "chapters", "answer_images", "study_plans", "daily_question_stats",
+                "study_plan_images",
                 "flyway_schema_history"
         );
     }

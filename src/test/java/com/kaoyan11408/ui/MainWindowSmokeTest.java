@@ -841,6 +841,71 @@ class MainWindowSmokeTest {
     }
 
     @Test
+    void studyPlanCanAttachViewAndRemovePastedImages(FxRobot robot) throws Exception {
+        Button planNav = robot.lookup("#navPlanButton").queryButton();
+        robot.interact(planNav::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        Button addPlan = robot.lookup("#addPlanButton").queryButton();
+        Platform.runLater(addPlan::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> !robot.lookup("#planTitleField").queryAll().isEmpty());
+        setText(robot, "#planTitleField", "带图计划");
+        AtomicReference<String> originalClipboard =
+                rememberClipboardAndSetImage(robot, testImage(640, 480));
+        try {
+            Button paste = robot.lookup("#planPasteImageButton").queryButton();
+            robot.interact(paste::fire);
+            WaitForAsyncUtils.waitForFxEvents();
+            assertThat(robot.lookup("#planImagePane").query().isVisible()).isTrue();
+            assertThat(robot.lookup(".plan-image-preview").queryAllAs(ImageView.class))
+                    .hasSize(1);
+            assertThat(robot.lookup(".plan-image-preview").queryAs(ImageView.class)
+                    .getImage().getWidth()).isEqualTo(640.0);
+            saveNodeSnapshot(robot.lookup(".plan-editor-root").query(),
+                    "phase6-plan-editor-image.png");
+            Button save = robot.lookup("#planSaveButton").queryButton();
+            robot.interact(save::fire);
+            WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                    () -> robot.lookup("#planTitleField").queryAll().isEmpty());
+        } finally {
+            restoreClipboard(robot, originalClipboard);
+        }
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(planList(robot).getItems()).hasSize(1);
+        assertThat(scalar("SELECT COUNT(*) FROM study_plan_images")).isEqualTo(1);
+        assertThat(robot.lookup(".plan-image-thumb").queryAllAs(ImageView.class)).hasSize(1);
+        saveNodeSnapshot(robot.lookup("#root").query(), "phase6-plan-with-images.png");
+        ImageView thumbnail = robot.lookup(".plan-image-thumb").queryAs(ImageView.class);
+        Platform.runLater(() -> thumbnail.getOnMouseClicked().handle(null));
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> !robot.lookup(".viewer-root").queryAll().isEmpty());
+        Button viewerClose = robot.lookup("#viewerCloseButton").queryButton();
+        robot.interact(viewerClose::fire);
+        WaitForAsyncUtils.waitFor(2, TimeUnit.SECONDS,
+                () -> robot.lookup(".viewer-root").queryAll().isEmpty());
+
+        robot.interact(() -> planList(robot).getSelectionModel().select(0));
+        WaitForAsyncUtils.waitForFxEvents();
+        Button edit = robot.lookup("#editPlanButton").queryButton();
+        Platform.runLater(edit::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> !robot.lookup("#planTitleField").queryAll().isEmpty());
+        assertThat(robot.lookup(".plan-image-preview").queryAllAs(ImageView.class))
+                .hasSize(1);
+        Button removeImage = robot.lookup("#planImageRemove-0").queryButton();
+        robot.interact(removeImage::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#planImagePane").query().isVisible()).isFalse();
+        Button saveEdited = robot.lookup("#planSaveButton").queryButton();
+        robot.interact(saveEdited::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> robot.lookup("#planTitleField").queryAll().isEmpty());
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(scalar("SELECT COUNT(*) FROM study_plan_images")).isZero();
+        assertThat(robot.lookup(".plan-image-thumb").queryAll()).isEmpty();
+    }
+
+    @Test
     void planCalendarShowsHolidayWorkdayAndCombinedPlanMarkers(FxRobot robot) throws Exception {
         Button planNav = robot.lookup("#navPlanButton").queryButton();
         robot.interact(planNav::fire);
@@ -994,6 +1059,8 @@ class MainWindowSmokeTest {
         WaitForAsyncUtils.waitForFxEvents();
         assertThat(robot.lookup("#todayPlanProgressLabel").queryAs(Label.class).getText())
                 .startsWith("已完成 1 / 2").contains("完成率 50%");
+        assertThat(robot.lookup(".today-plan-meta").queryAllAs(Label.class)).hasSize(2);
+        assertThat(robot.lookup(".today-plan-status").queryAllAs(Label.class)).hasSize(2);
         assertThat(robot.lookup(".today-plan-check").queryAllAs(CheckBox.class).stream()
                 .filter(CheckBox::isSelected).map(CheckBox::getText).toList())
                 .containsExactly("高数复习");
