@@ -407,7 +407,8 @@ public final class JdbcQuestionRepository implements QuestionRepository {
     }
 
     @Override
-    public void recordReview(long questionId, MasteryLevel result, int newProficiencyStep,
+    public void recordReview(long questionId, MasteryLevel result, Boolean isCorrect,
+                             int newProficiencyStep,
                              int intervalDays, LocalDate nextReviewAt, LocalDateTime reviewedAt,
                              String note) {
         try (Connection connection = database.open()) {
@@ -419,8 +420,9 @@ public final class JdbcQuestionRepository implements QuestionRepository {
                     """);
                  PreparedStatement insert = connection.prepareStatement("""
                          INSERT INTO review_logs (
-                             question_id, reviewed_at, result, interval_days, next_review_at, note
-                         ) VALUES (?, ?, ?, ?, ?, ?)
+                             question_id, reviewed_at, result, is_correct,
+                             interval_days, next_review_at, note
+                         ) VALUES (?, ?, ?, ?, ?, ?, ?)
                          """)) {
                 update.setString(1, result.label());
                 update.setInt(2, newProficiencyStep);
@@ -432,9 +434,10 @@ public final class JdbcQuestionRepository implements QuestionRepository {
                 insert.setLong(1, questionId);
                 insert.setString(2, reviewedAt.format(Database.TIMESTAMP_FORMAT));
                 insert.setString(3, result.label());
-                insert.setInt(4, intervalDays);
-                insert.setString(5, nextReviewAt.toString());
-                insert.setString(6, note == null ? "" : note);
+                insert.setObject(4, isCorrect == null ? null : (isCorrect ? 1 : 0));
+                insert.setInt(5, intervalDays);
+                insert.setString(6, nextReviewAt.toString());
+                insert.setString(7, note == null ? "" : note);
                 insert.executeUpdate();
                 connection.commit();
             } catch (SQLException | RuntimeException e) {
@@ -473,6 +476,7 @@ public final class JdbcQuestionRepository implements QuestionRepository {
                     r.id AS log_id,
                     r.reviewed_at AS reviewed_at,
                     r.result AS review_result,
+                    r.is_correct AS review_correct,
                     r.interval_days AS review_interval,
                     r.next_review_at AS review_next,
                     r.note AS review_note,
@@ -489,11 +493,14 @@ public final class JdbcQuestionRepository implements QuestionRepository {
             try (ResultSet rows = statement.executeQuery()) {
                 while (rows.next()) {
                     Question question = mapRow(rows);
+                    int correctValue = rows.getInt("review_correct");
+                    Boolean isCorrect = rows.wasNull() ? null : correctValue != 0;
                     result.add(new ReviewLogDetail(
                             rows.getLong("log_id"),
                             LocalDateTime.parse(rows.getString("reviewed_at"),
                                     Database.TIMESTAMP_FORMAT),
                             MasteryLevel.fromLabel(rows.getString("review_result")),
+                            isCorrect,
                             rows.getInt("review_interval"),
                             LocalDate.parse(rows.getString("review_next")),
                             rows.getString("review_note"),

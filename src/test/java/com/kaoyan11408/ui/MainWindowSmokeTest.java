@@ -931,6 +931,173 @@ class MainWindowSmokeTest {
     }
 
     @Test
+    void todayAndReviewShowTodayPlanCompletionAndSyncState(FxRobot robot) throws Exception {
+        LocalDate today = LocalDate.now();
+        String timestamp = today + " 09:00:00";
+        executeSql("INSERT INTO study_plans(plan_date,subject,title,content,start_time,end_time,"
+                + "created_at,updated_at) VALUES ('" + today + "','数学','高数复习','函数极限',"
+                + "'','','" + timestamp + "','" + timestamp + "')");
+        executeSql("INSERT INTO study_plans(plan_date,subject,title,content,start_time,end_time,"
+                + "created_at,updated_at) VALUES ('" + today + "','408','408刷题','数据结构',"
+                + "'','','" + timestamp + "','" + timestamp + "')");
+
+        Button todayNav = robot.lookup("#navTodayButton").queryButton();
+        robot.interact(todayNav::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#todayPlanProgressLabel").queryAs(Label.class).getText())
+                .isEqualTo("已完成 0 / 2");
+        List<CheckBox> checks = robot.lookup(".today-plan-check").queryAllAs(CheckBox.class).stream().toList();
+        assertThat(checks).hasSize(2);
+        assertThat(checks).allMatch(checkBox -> !checkBox.isSelected());
+
+        robot.interact(checks.get(0)::fire);
+        WaitForAsyncUtils.waitFor(2, TimeUnit.SECONDS,
+                () -> robot.lookup("#todayPlanProgressLabel").queryAs(Label.class)
+                        .getText().equals("已完成 1 / 2"));
+        assertThat(scalar("SELECT COUNT(*) FROM study_plans WHERE completed=1")).isEqualTo(1);
+        saveNodeSnapshot(robot.lookup("#root").query(), "phase5-today-plan-progress.png");
+
+        Button reviewNav = robot.lookup("#navReviewButton").queryButton();
+        robot.interact(reviewNav::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#todayPlanProgressLabel").queryAs(Label.class).getText())
+                .isEqualTo("已完成 1 / 2");
+        assertThat(robot.lookup(".today-plan-check").queryAllAs(CheckBox.class).stream()
+                .filter(CheckBox::isSelected).map(CheckBox::getText).toList())
+                .containsExactly("高数复习");
+        CheckBox second = robot.lookup(".today-plan-check").queryAllAs(CheckBox.class).stream()
+                .filter(checkBox -> "408刷题".equals(checkBox.getText()))
+                .findFirst().orElseThrow();
+        robot.interact(second::fire);
+        WaitForAsyncUtils.waitFor(2, TimeUnit.SECONDS,
+                () -> robot.lookup("#todayPlanProgressLabel").queryAs(Label.class)
+                        .getText().equals("已完成 2 / 2"));
+        assertThat(scalar("SELECT COUNT(*) FROM study_plans WHERE completed=1")).isEqualTo(2);
+        saveNodeSnapshot(robot.lookup("#root").query(), "phase5-review-plan-progress.png");
+
+        robot.interact(todayNav::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#todayPlanProgressLabel").queryAs(Label.class).getText())
+                .isEqualTo("已完成 2 / 2");
+        assertThat(robot.lookup(".today-plan-check").queryAllAs(CheckBox.class))
+                .allMatch(CheckBox::isSelected);
+
+        Button planNav = robot.lookup("#navPlanButton").queryButton();
+        robot.interact(planNav::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup(".plan-completed-check").queryAllAs(CheckBox.class))
+                .hasSize(2).allMatch(CheckBox::isSelected);
+    }
+
+    @Test
+    void statisticsPageShowsTodayMetricsSubjectBreakdownsAndDailyCharts(FxRobot robot) throws Exception {
+        LocalDate today = LocalDate.now();
+        LocalDate yesterday = today.minusDays(1);
+        executeSql("""
+                INSERT INTO questions (
+                    subject, subsubject, chapter, topic, question_summary, error_reason,
+                    personal_note, mastery_level, proficiency_step, created_at, next_review_at
+                ) VALUES
+                    ('数学', NULL, '章节', '考点', '统计数学到期', '原因', '', '仍不会', 0,
+                     '%s', '%s'),
+                    ('数学', NULL, '章节', '考点', '统计数学稍后', '原因', '', '仍不会', 0,
+                     '%s', '%s'),
+                    ('408', NULL, '章节', '考点', '统计408到期', '原因', '', '仍不会', 0,
+                     '%s', '%s')
+                """.formatted(today.minusDays(2), today, today.minusDays(1),
+                today.plusDays(7), today, today));
+        long mathDue = scalar("SELECT id FROM questions WHERE question_summary='统计数学到期'");
+        long mathLater = scalar("SELECT id FROM questions WHERE question_summary='统计数学稍后'");
+        long csDue = scalar("SELECT id FROM questions WHERE question_summary='统计408到期'");
+        String nextDate = today.plusDays(7).toString();
+        String tomorrow = today.plusDays(1).toString();
+        executeSql("""
+                INSERT INTO review_logs (
+                    question_id, reviewed_at, result, is_correct, interval_days,
+                    next_review_at, note
+                ) VALUES
+                    (%d, '%s 09:00:00', '熟练', 1, 7, '%s', ''),
+                    (%d, '%s 09:10:00', '勉强掌握', 0, 7, '%s', ''),
+                    (%d, '%s 10:00:00', '熟练', 1, 7, '%s', ''),
+                    (%d, '%s 09:20:00', '仍不会', NULL, 7, '%s', '')
+                """.formatted(
+                mathDue, today, nextDate,
+                csDue, today, nextDate,
+                mathLater, yesterday, nextDate,
+                mathLater, today, tomorrow));
+        executeSql("""
+                INSERT INTO study_logs (study_date, subject, minutes, note, created_at) VALUES
+                    ('%s', '数学', 25, '', '%s 09:00:00'),
+                    ('%s', '408', 50, '', '%s 09:10:00'),
+                    ('%s', '数学', 30, '', '%s 09:00:00')
+                """.formatted(today, today, today, today, yesterday, yesterday));
+        for (int age = 6; age >= 1; age--) {
+            LocalDate date = today.minusDays(age);
+            int mathTotal = age >= 4 ? 1 : 2;
+            int csTotal = age >= 2 ? 1 : 0;
+            int due = age % 2 == 0 ? 1 : 0;
+            executeSql("""
+                    INSERT OR REPLACE INTO daily_question_stats
+                        (stat_date, subject, total_questions, due_questions)
+                    VALUES
+                        ('%s', '数学', %d, %d), ('%s', '408', %d, %d),
+                        ('%s', '英语', 0, 0), ('%s', '政治', 0, 0)
+                    """.formatted(date, mathTotal, due, date, csTotal, due, date, date));
+        }
+
+        Button statsNav = robot.lookup("#navStatsButton").queryButton();
+        robot.interact(statsNav::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#totalQuestionsValue").queryAs(Label.class).getText())
+                .isEqualTo("3");
+        assertThat(robot.lookup("#dueTodayValue").queryAs(Label.class).getText())
+                .isEqualTo("2");
+        assertThat(robot.lookup("#reviewsTodayValue").queryAs(Label.class).getText())
+                .isEqualTo("3");
+        assertThat(robot.lookup("#totalReviewsValue").queryAs(Label.class).getText())
+                .isEqualTo("4");
+        assertThat(robot.lookup("#accuracyTodayValue").queryAs(Label.class).getText())
+                .isEqualTo("50%");
+        assertThat(robot.lookup("#checkinsTodayValue").queryAs(Label.class).getText())
+                .isEqualTo("2");
+        assertThat(robot.lookup("#minutesTodayValue").queryAs(Label.class).getText())
+                .isEqualTo("75");
+        assertThat(robot.lookup("#questionSubjectValue-0").queryAs(Label.class).getText())
+                .isEqualTo("2");
+        assertThat(robot.lookup("#questionSubjectValue-1").queryAs(Label.class).getText())
+                .isEqualTo("1");
+        assertThat(robot.lookup("#minutesSubjectValue-0").queryAs(Label.class).getText())
+                .isEqualTo("25");
+        assertThat(robot.lookup("#minutesSubjectValue-1").queryAs(Label.class).getText())
+                .isEqualTo("50");
+        assertThat(robot.lookup("#accuracySubjectValue-0").queryAs(Label.class).getText())
+                .isEqualTo("100%");
+        assertThat(robot.lookup("#accuracySubjectValue-1").queryAs(Label.class).getText())
+                .isEqualTo("0%");
+        assertThat(robot.lookup("#accuracySubjectValue-2").queryAs(Label.class).getText())
+                .isEqualTo("--");
+        assertThat(robot.lookup("#accuracySubjectValue-3").queryAs(Label.class).getText())
+                .isEqualTo("--");
+
+        assertThat(robot.lookup("#chartQuestionTrend").queryAll()).hasSize(1);
+        assertThat(robot.lookup("#chartReviewTrend").queryAll()).hasSize(1);
+        assertThat(robot.lookup("#chartCumulativeReview").queryAll()).hasSize(1);
+        assertThat(robot.lookup("#chartCheckinTrend").queryAll()).hasSize(1);
+        assertThat(robot.lookup("#chartMinutesTrend").queryAll()).hasSize(1);
+        assertThat(robot.lookup("#chartAccuracyTrend").queryAll()).hasSize(1);
+        @SuppressWarnings("rawtypes")
+        javafx.scene.chart.LineChart accuracyChart =
+                robot.lookup("#chartAccuracyTrend").queryAs(javafx.scene.chart.LineChart.class);
+        assertThat(accuracyChart.getData()).hasSize(3);
+        saveNodeSnapshot(robot.lookup("#root").query(), "phase5-statistics-top.png");
+
+        Node scroll = robot.lookup(".stats-scroll").query();
+        robot.interact(() -> ((javafx.scene.control.ScrollPane) scroll).setVvalue(1.0));
+        WaitForAsyncUtils.waitForFxEvents();
+        saveNodeSnapshot(robot.lookup("#root").query(), "phase5-statistics-charts.png");
+    }
+
+    @Test
     void pomodoroCanStartPauseResetAndSwitchModes(FxRobot robot) throws Exception {
         Button pomodoroNav = robot.lookup("#navPomodoroButton").queryButton();
         robot.interact(pomodoroNav::fire);
@@ -1072,6 +1239,8 @@ class MainWindowSmokeTest {
         assertThat(robot.lookup("#againButton").queryButton().getText()).isEqualTo("仍不会 · 1 天后");
         assertThat(robot.lookup("#barelyButton").queryButton().getText()).isEqualTo("勉强掌握 · 3 天后");
         assertThat(robot.lookup("#skilledButton").queryButton().getText()).isEqualTo("熟练 · 7 天后");
+        assertThat(robot.lookup("#againButton").queryButton().isDisabled()).isTrue();
+        assertThat(robot.lookup("#skilledButton").queryButton().isDisabled()).isTrue();
 
         Button reveal = robot.lookup("#revealAnswerButton").queryButton();
         robot.interact(reveal::fire);
@@ -1081,6 +1250,12 @@ class MainWindowSmokeTest {
                 .isEqualTo("参考答案：先换元再求导");
         assertThat(robot.lookup("#revealAnswerButton").queryButton().getText()).isEqualTo("隐藏答案");
         saveNodeSnapshot(robot.lookup("#root").query(), "phase2-review-question.png");
+
+        ToggleButton wrongToggle = robot.lookup("#wrongToggle").queryAs(ToggleButton.class);
+        robot.interact(() -> wrongToggle.setSelected(true));
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#skilledButton").queryButton().isDisabled()).isFalse();
+        saveNodeSnapshot(robot.lookup("#root").query(), "phase5-review-correctness.png");
 
         Button skilled = robot.lookup("#skilledButton").queryButton();
         robot.interact(skilled::fire);
@@ -1099,6 +1274,8 @@ class MainWindowSmokeTest {
         assertThat(scalar("SELECT COUNT(*) FROM review_logs WHERE question_id=" + q.id()
                 + " AND result='熟练' AND interval_days=7 AND next_review_at='" + nextDate + "'"))
                 .isEqualTo(1);
+        assertThat(scalar("SELECT COUNT(*) FROM review_logs WHERE question_id=" + q.id()
+                + " AND is_correct=0")).isEqualTo(1);
         saveNodeSnapshot(robot.lookup("#root").query(), "phase2-review-finished.png");
 
         Button back = robot.lookup("#backButton").queryButton();
@@ -1143,6 +1320,8 @@ class MainWindowSmokeTest {
                 () -> !robot.lookup(".history-entry-title").queryAllAs(Label.class).isEmpty());
         assertThat(robot.lookup(".history-entry-title").queryAllAs(Label.class))
                 .extracting(Label::getText).contains("Review flow question");
+        assertThat(robot.lookup("#historyList .correctness-badge").queryAllAs(Label.class))
+                .extracting(Label::getText).containsExactly("答错");
         saveNodeSnapshot(robot.lookup("#historyRoot").query(), "phase2-review-history.png");
         saveNodeSnapshot(robot.lookup("#root").query(), "phase4-review-history-embedded.png");
 

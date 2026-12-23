@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.ComboBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.FlowPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
+
+<BorderPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+            fx:id="statsRoot" styleClass="page">
+    <top>
+        <HBox alignment="CENTER_LEFT" spacing="10.0" styleClass="stats-toolbar">
+            <Label text="趋势范围" styleClass="stats-filter-label"/>
+            <ComboBox fx:id="rangeBox" prefWidth="130.0"/>
+            <Region HBox.hgrow="ALWAYS"/>
+        </HBox>
+    </top>
+    <center>
+        <ScrollPane fitToWidth="true" hbarPolicy="NEVER" vbarPolicy="AS_NEEDED"
+                    styleClass="stats-scroll">
+            <VBox spacing="14.0" styleClass="stats-content">
+                <HBox spacing="12.0">
+                    <VBox styleClass="stat-card" HBox.hgrow="ALWAYS" maxWidth="Infinity">
+                        <Label fx:id="totalQuestionsValue" styleClass="stat-value"/>
+                        <Label text="错题总数" styleClass="stat-label"/>
+                    </VBox>
+                    <VBox styleClass="stat-card" HBox.hgrow="ALWAYS" maxWidth="Infinity">
+                        <Label fx:id="dueTodayValue" styleClass="stat-value"/>
+                        <Label text="今日到期" styleClass="stat-label"/>
+                    </VBox>
+                    <VBox styleClass="stat-card" HBox.hgrow="ALWAYS" maxWidth="Infinity">
+                        <Label fx:id="reviewsTodayValue" styleClass="stat-value"/>
+                        <Label text="今日复习次数" styleClass="stat-label"/>
+                    </VBox>
+                    <VBox styleClass="stat-card" HBox.hgrow="ALWAYS" maxWidth="Infinity">
+                        <Label fx:id="totalReviewsValue" styleClass="stat-value"/>
+                        <Label text="累计复习次数" styleClass="stat-label"/>
+                    </VBox>
+                    <VBox styleClass="stat-card" HBox.hgrow="ALWAYS" maxWidth="Infinity">
+                        <Label fx:id="accuracyTodayValue" styleClass="stat-value"/>
+                        <Label text="今日正确率" styleClass="stat-label"/>
+                    </VBox>
+                    <VBox styleClass="stat-card" HBox.hgrow="ALWAYS" maxWidth="Infinity">
+                        <Label fx:id="checkinsTodayValue" styleClass="stat-value"/>
+                        <Label text="今日打卡次数" styleClass="stat-label"/>
+                    </VBox>
+                    <VBox styleClass="stat-card" HBox.hgrow="ALWAYS" maxWidth="Infinity">
+                        <Label fx:id="minutesTodayValue" styleClass="stat-value"/>
+                        <Label text="今日总分钟" styleClass="stat-label"/>
+                    </VBox>
+                </HBox>
+                <HBox spacing="12.0">
+                    <VBox styleClass="stat-breakdown-card" HBox.hgrow="ALWAYS" maxWidth="Infinity">
+                        <Label text="各科错题数" styleClass="stat-breakdown-title"/>
+                        <VBox fx:id="questionSubjectsBox" spacing="6.0"/>
+                    </VBox>
+                    <VBox styleClass="stat-breakdown-card" HBox.hgrow="ALWAYS" maxWidth="Infinity">
+                        <Label text="今日各科分钟" styleClass="stat-breakdown-title"/>
+                        <VBox fx:id="minutesSubjectsBox" spacing="6.0"/>
+                    </VBox>
+                    <VBox styleClass="stat-breakdown-card" HBox.hgrow="ALWAYS" maxWidth="Infinity">
+                        <Label text="今日各科正确率" styleClass="stat-breakdown-title"/>
+                        <VBox fx:id="accuracySubjectsBox" spacing="6.0"/>
+                    </VBox>
+                </HBox>
+                <FlowPane fx:id="chartsPane" hgap="14.0" vgap="14.0" prefWrapLength="1100.0"/>
+            </VBox>
+        </ScrollPane>
+    </center>
+</BorderPane>

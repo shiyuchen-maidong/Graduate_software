@@ -5,6 +5,7 @@ import com.kaoyan11408.model.ReviewLogDetail;
 import com.kaoyan11408.service.HolidayService;
 import com.kaoyan11408.service.QuestionService;
 import com.kaoyan11408.service.ReviewService;
+import com.kaoyan11408.service.StudyPlanService;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.fxml.FXML;
@@ -29,6 +30,7 @@ public final class ReviewHistoryController {
     private final ReviewService reviewService;
     private final QuestionService questionService;
     private final HolidayService holidayService;
+    private final StudyPlanService planService;
     private final ObservableList<ReviewLogDetail> rows = FXCollections.observableArrayList();
     private Map<LocalDate, Integer> counts = Map.of();
     private YearMonth month;
@@ -44,12 +46,15 @@ public final class ReviewHistoryController {
     private Label historyDetailTitle;
     @FXML
     private ListView<ReviewLogDetail> historyList;
+    @FXML
+    private TodayPlanProgressPane reviewPlanProgress;
 
     public ReviewHistoryController(ReviewService reviewService, QuestionService questionService,
-                                   HolidayService holidayService) {
+                                   HolidayService holidayService, StudyPlanService planService) {
         this.reviewService = reviewService;
         this.questionService = questionService;
         this.holidayService = holidayService;
+        this.planService = planService;
     }
 
     @FXML
@@ -59,10 +64,12 @@ public final class ReviewHistoryController {
         placeholder.getStyleClass().add("list-placeholder");
         historyList.setPlaceholder(placeholder);
         historyList.setCellFactory(list -> new ReviewLogCell(this::openDetail));
+        reviewPlanProgress.configure(planService);
     }
 
     public void refresh() {
         LocalDate today = reviewService.today();
+        reviewPlanProgress.refresh();
         month = YearMonth.from(today);
         selected = today;
         counts = reviewService.reviewCountsByDate();

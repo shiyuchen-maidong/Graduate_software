@@ -6,6 +6,7 @@ import com.kaoyan11408.model.StudyPlan;
 import com.kaoyan11408.service.HostCalendarService;
 import com.kaoyan11408.service.HolidayService;
 import com.kaoyan11408.service.StudyPlanService;
+import com.kaoyan11408.service.ValidationException;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
@@ -14,11 +15,13 @@ import javafx.collections.ObservableList;
 import javafx.fxml.FXML;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.Tooltip;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
@@ -435,14 +438,24 @@ public final class PlanController {
         private final Region spacer = new Region();
         private final Label title = new Label();
         private final Label content = new Label();
+        private final CheckBox completedBox = new CheckBox();
 
         private PlanCell() {
             card.getStyleClass().add("plan-card");
             subject.getStyleClass().addAll("badge", "subject-badge");
             time.getStyleClass().add("plan-time");
+            completedBox.getStyleClass().add("plan-completed-check");
+            completedBox.setFocusTraversable(false);
+            completedBox.setOnMouseClicked(MouseEvent::consume);
+            completedBox.setOnAction(event -> {
+                StudyPlan item = getItem();
+                if (item != null) {
+                    togglePlanCompleted(item, completedBox.isSelected());
+                }
+            });
             HBox.setHgrow(spacer, Priority.ALWAYS);
             top.setAlignment(Pos.CENTER_LEFT);
-            top.getChildren().addAll(subject, spacer, time);
+            top.getChildren().addAll(completedBox, subject, spacer, time);
             title.getStyleClass().add("plan-title");
             title.setWrapText(true);
             content.getStyleClass().add("plan-content");
@@ -467,11 +480,26 @@ public final class PlanController {
             time.setVisible(!time.getText().isBlank());
             time.setManaged(!time.getText().isBlank());
             title.setText(item.title());
+            completedBox.setSelected(item.completed());
+            card.getStyleClass().remove("completed");
+            if (item.completed()) {
+                card.getStyleClass().add("completed");
+            }
             boolean hasContent = item.content() != null && !item.content().isBlank();
             content.setText(hasContent ? item.content() : "");
             content.setVisible(hasContent);
             content.setManaged(hasContent);
             setGraphic(card);
+        }
+    }
+
+    private void togglePlanCompleted(StudyPlan plan, boolean completed) {
+        try {
+            planService.setCompleted(plan.id(), completed);
+            refresh();
+        } catch (ValidationException | DataAccessException e) {
+            showError(e.getMessage());
+            refresh();
         }
     }
 

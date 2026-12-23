@@ -46,7 +46,8 @@ public interface QuestionRepository {
 
     int countReviewsOn(LocalDate date);
 
-    void recordReview(long questionId, MasteryLevel result, int newProficiencyStep,
+    void recordReview(long questionId, MasteryLevel result, Boolean isCorrect,
+                      int newProficiencyStep,
                       int intervalDays, LocalDate nextReviewAt, LocalDateTime reviewedAt,
                       String note);
 

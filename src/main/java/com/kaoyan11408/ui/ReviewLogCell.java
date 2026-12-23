@@ -25,6 +25,7 @@ final class ReviewLogCell extends ListCell<ReviewLogDetail> {
     private final Label title = new Label();
     private final Label meta = new Label();
     private final Label outcome = new Label();
+    private final Label correctness = new Label();
     private final Label result = new Label();
 
     ReviewLogCell(Consumer<Question> openQuestion) {
@@ -37,11 +38,15 @@ final class ReviewLogCell extends ListCell<ReviewLogDetail> {
         meta.setWrapText(true);
         outcome.getStyleClass().add("question-card-meta");
         outcome.setWrapText(true);
+        correctness.getStyleClass().add("correctness-badge");
         result.getStyleClass().add("badge");
         VBox text = new VBox(5.0, title, meta, outcome);
         HBox.setHgrow(text, Priority.ALWAYS);
         text.setMaxWidth(Double.MAX_VALUE);
-        HBox top = new HBox(10.0, text, result);
+        HBox badges = new HBox(6.0, correctness, result);
+        badges.setAlignment(Pos.TOP_RIGHT);
+        badges.setMinWidth(HBox.USE_PREF_SIZE);
+        HBox top = new HBox(10.0, text, badges);
         top.setAlignment(Pos.TOP_LEFT);
         card.getChildren().add(top);
         card.setOnMouseClicked(event -> {
@@ -74,6 +79,18 @@ final class ReviewLogCell extends ListCell<ReviewLogDetail> {
         metaParts.add(at.toLocalTime().format(TIME));
         meta.setText(String.join("  ·  ", metaParts));
         outcome.setText("间隔 " + item.intervalDays() + " 天  ·  下次复习 " + item.nextReviewAt());
+        correctness.getStyleClass().removeAll("correct", "wrong", "unrecorded");
+        Boolean isCorrect = item.isCorrect();
+        if (isCorrect == null) {
+            correctness.setText("未记录");
+            correctness.getStyleClass().add("unrecorded");
+        } else if (isCorrect) {
+            correctness.setText("答对");
+            correctness.getStyleClass().add("correct");
+        } else {
+            correctness.setText("答错");
+            correctness.getStyleClass().add("wrong");
+        }
         result.setText(item.result().label());
         result.getStyleClass().removeAll("mastery-again", "mastery-shaky", "mastery-skilled");
         result.getStyleClass().add(switch (item.result()) {

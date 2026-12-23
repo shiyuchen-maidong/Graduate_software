@@ -77,7 +77,7 @@ class ReviewServiceTest {
         Question q = insertDue("连续熟练四次");
         LocalDate first = TODAY.plusDays(7);
 
-        Question afterFirst = service.review(q.id(), MasteryLevel.SKILLED);
+        Question afterFirst = service.review(q.id(), MasteryLevel.SKILLED, true);
         assertThat(afterFirst.masteryLevel()).isEqualTo(MasteryLevel.SKILLED);
         assertThat(afterFirst.proficiencyStep()).isEqualTo(1);
         assertThat(afterFirst.nextReviewAt()).isEqualTo(first);
@@ -86,18 +86,18 @@ class ReviewServiceTest {
         assertThat(service.dueQuestions()).isEmpty();
         assertThat(service.reviewedTodayCount()).isEqualTo(1);
 
-        assertThat(service.review(q.id(), MasteryLevel.SKILLED).nextReviewAt())
+        assertThat(service.review(q.id(), MasteryLevel.SKILLED, true).nextReviewAt())
                 .isEqualTo(TODAY.plusDays(15));
-        assertThat(service.review(q.id(), MasteryLevel.SKILLED).nextReviewAt())
+        assertThat(service.review(q.id(), MasteryLevel.SKILLED, true).nextReviewAt())
                 .isEqualTo(TODAY.plusDays(30));
-        Question afterFourth = service.review(q.id(), MasteryLevel.SKILLED);
+        Question afterFourth = service.review(q.id(), MasteryLevel.SKILLED, true);
         assertThat(afterFourth.proficiencyStep()).isEqualTo(3);
         assertThat(afterFourth.nextReviewAt()).isEqualTo(TODAY.plusDays(30));
         assertThat(service.reviewedTodayCount()).isEqualTo(4);
 
         try (Connection connection = database.open();
              PreparedStatement statement = connection.prepareStatement("""
-                     SELECT result, interval_days, next_review_at, reviewed_at, note
+                     SELECT result, interval_days, next_review_at, reviewed_at, note, is_correct
                      FROM review_logs WHERE question_id = ? ORDER BY id ASC
                      """)) {
             statement.setLong(1, q.id());
@@ -108,6 +108,7 @@ class ReviewServiceTest {
                 assertThat(rows.getString("next_review_at")).isEqualTo(first.toString());
                 assertThat(rows.getString("reviewed_at")).isEqualTo("2026-12-22 09:00:00");
                 assertThat(rows.getString("note")).isEmpty();
+                assertThat(rows.getInt("is_correct")).isEqualTo(1);
             }
         }
     }
@@ -115,13 +116,13 @@ class ReviewServiceTest {
     @Test
     void barelyAndStillWrongResetStepAndScheduleThreeOrOneDay() {
         Question barely = insertDue("勉强");
-        Question updatedBarely = service.review(barely.id(), MasteryLevel.BARELY);
+        Question updatedBarely = service.review(barely.id(), MasteryLevel.BARELY, true);
         assertThat(updatedBarely.masteryLevel()).isEqualTo(MasteryLevel.BARELY);
         assertThat(updatedBarely.proficiencyStep()).isZero();
         assertThat(updatedBarely.nextReviewAt()).isEqualTo(TODAY.plusDays(3));
 
         Question wrong = insertDue("仍不会");
-        Question updatedWrong = service.review(wrong.id(), MasteryLevel.STILL_WRONG);
+        Question updatedWrong = service.review(wrong.id(), MasteryLevel.STILL_WRONG, false);
         assertThat(updatedWrong.masteryLevel()).isEqualTo(MasteryLevel.STILL_WRONG);
         assertThat(updatedWrong.proficiencyStep()).isZero();
         assertThat(updatedWrong.nextReviewAt()).isEqualTo(TODAY.plusDays(1));
@@ -129,7 +130,7 @@ class ReviewServiceTest {
 
     @Test
     void reviewingMissingQuestionIsRejectedAndWritesNoLog() {
-        assertThatThrownBy(() -> service.review(9999, MasteryLevel.SKILLED))
+        assertThatThrownBy(() -> service.review(9999, MasteryLevel.SKILLED, true))
                 .isInstanceOf(ValidationException.class)
                 .hasMessageContaining("不存在");
         assertThat(service.reviewedTodayCount()).isZero();
@@ -139,8 +140,8 @@ class ReviewServiceTest {
     void historyCountsByDayAndShowsDetailsForSelectedDay() throws Exception {
         Question first = insertDue("历史题一");
         Question second = insertDue("历史题二");
-        service.review(first.id(), MasteryLevel.SKILLED);
-        service.review(second.id(), MasteryLevel.BARELY);
+        service.review(first.id(), MasteryLevel.SKILLED, true);
+        service.review(second.id(), MasteryLevel.BARELY, false);
         try (Connection connection = database.open();
              PreparedStatement statement = connection.prepareStatement("""
                      INSERT INTO review_logs (
@@ -159,6 +160,8 @@ class ReviewServiceTest {
                 .containsExactly("历史题二", "历史题一");
         assertThat(todayDetails).extracting(ReviewLogDetail::result)
                 .containsExactly(MasteryLevel.BARELY, MasteryLevel.SKILLED);
+        assertThat(todayDetails).extracting(ReviewLogDetail::isCorrect)
+                .containsExactly(false, true);
         assertThat(todayDetails.getFirst().intervalDays()).isEqualTo(3);
         assertThat(todayDetails.getFirst().nextReviewAt()).isEqualTo(TODAY.plusDays(3));
         assertThat(todayDetails.getFirst().reviewedAt()).isEqualTo(LocalDateTime.of(2026, 12, 22, 9, 0));
@@ -167,6 +170,7 @@ class ReviewServiceTest {
         assertThat(yesterdayDetails).singleElement().satisfies(detail -> {
             assertThat(detail.question().questionSummary()).isEqualTo("历史题一");
             assertThat(detail.result()).isEqualTo(MasteryLevel.STILL_WRONG);
+            assertThat(detail.isCorrect()).isNull();
         });
         assertThat(service.reviewDetailsOn(TODAY.minusDays(2))).isEmpty();
     }

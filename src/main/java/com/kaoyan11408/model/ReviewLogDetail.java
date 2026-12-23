@@ -8,6 +8,7 @@ public record ReviewLogDetail(
         long id,
         LocalDateTime reviewedAt,
         MasteryLevel result,
+        Boolean isCorrect,
         int intervalDays,
         LocalDate nextReviewAt,
         String note,

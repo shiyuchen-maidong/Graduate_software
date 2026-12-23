@@ -33,6 +33,12 @@ public final class StudyPlanService {
         return LocalDate.now(clock);
     }
 
+    public List<StudyPlan> plansOn(LocalDate date) {
+        return repository.findAll().stream()
+                .filter(plan -> plan.planDate().equals(date))
+                .toList();
+    }
+
     public StudyPlan create(StudyPlanDraft draft) {
         StudyPlanDraft normalized = normalize(draft);
         return repository.insert(normalized, LocalDateTime.now(clock).withNano(0));
@@ -53,6 +59,16 @@ public final class StudyPlanService {
 
     public boolean delete(long id) {
         return repository.delete(id);
+    }
+
+    public boolean setCompleted(long id, boolean completed) {
+        if (repository.findById(id).isEmpty()) {
+            throw new ValidationException("学习计划不存在或已被删除");
+        }
+        if (!repository.setCompleted(id, completed, LocalDateTime.now(clock).withNano(0))) {
+            throw new ValidationException("学习计划不存在或已被删除");
+        }
+        return true;
     }
 
     private static StudyPlanDraft normalize(StudyPlanDraft draft) {

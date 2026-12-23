@@ -80,7 +80,7 @@ class QuestionServiceBatchTest {
     void batchDeleteRemovesOnlySelectedQuestionsAndCascadesAttachmentsAndReviews() {
         Question first = service.addQuestion(draft("第一题", MasteryLevel.STILL_WRONG), List.of(IMAGE));
         service.saveAnswer(first.id(), "答案文字", List.of(IMAGE));
-        new ReviewService(repository, CLOCK).review(first.id(), MasteryLevel.SKILLED);
+        new ReviewService(repository, CLOCK).review(first.id(), MasteryLevel.SKILLED, true);
         Question second = service.addQuestion(draft("第二题", MasteryLevel.BARELY));
         Question keep = service.addQuestion(draft("保留题", MasteryLevel.STILL_WRONG));
 

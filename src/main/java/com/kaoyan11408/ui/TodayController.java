@@ -6,6 +6,7 @@ import com.kaoyan11408.model.ReviewLogDetail;
 import com.kaoyan11408.service.AppState;
 import com.kaoyan11408.service.QuestionService;
 import com.kaoyan11408.service.ReviewService;
+import com.kaoyan11408.service.StudyPlanService;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.fxml.FXML;
@@ -36,6 +37,7 @@ public final class TodayController {
     private final ReviewService reviewService;
     private final QuestionService questionService;
     private final AppState appState;
+    private final StudyPlanService planService;
     private final Runnable startReview;
     private final Runnable openHistory;
     private final ObservableList<Question> dueItems = FXCollections.observableArrayList();
@@ -66,12 +68,16 @@ public final class TodayController {
     private ListView<Question> dueList;
     @FXML
     private ListView<ReviewLogDetail> reviewedList;
+    @FXML
+    private TodayPlanProgressPane todayPlanProgress;
 
     public TodayController(ReviewService reviewService, QuestionService questionService,
-                           AppState appState, Runnable startReview, Runnable openHistory) {
+                           AppState appState, StudyPlanService planService,
+                           Runnable startReview, Runnable openHistory) {
         this.reviewService = reviewService;
         this.questionService = questionService;
         this.appState = appState;
+        this.planService = planService;
         this.startReview = startReview;
         this.openHistory = openHistory;
     }
@@ -86,12 +92,14 @@ public final class TodayController {
         reviewedCard.setPickOnBounds(true);
         dueCard.setOnMouseClicked(event -> selectMode(ListMode.DUE));
         reviewedCard.setOnMouseClicked(event -> selectMode(ListMode.REVIEWED));
+        todayPlanProgress.configure(planService);
         appState.revisionProperty().addListener((obs, oldValue, newValue) -> refresh());
         refresh();
     }
 
     public void refresh() {
         LocalDate today = reviewService.today();
+        todayPlanProgress.refresh();
         dateLabel.setText(today.format(DATE_FORMAT));
         List<Question> due = reviewService.dueQuestions();
         dueItems.setAll(due);

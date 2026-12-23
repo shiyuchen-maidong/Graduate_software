@@ -68,6 +68,13 @@ class StudyPlanServiceTest {
         assertThat(updated.createdAt()).isEqualTo(noTime.createdAt());
         assertThat(service.allPlans()).extracting(StudyPlan::title)
                 .containsExactly("操作系统", "晚上高数", "单词复习", "选择题");
+        assertThat(updated.completed()).isFalse();
+        assertThat(service.setCompleted(noTime.id(), true)).isTrue();
+        assertThat(service.plansOn(TODAY)).filteredOn(plan -> plan.id() == noTime.id())
+                .singleElement().extracting(StudyPlan::completed).isEqualTo(true);
+        StudyPlan completedUpdate = service.update(noTime.id(),
+                new StudyPlanDraft(TODAY, "英语", "单词复习", "新内容", "21:00", "21:30"));
+        assertThat(completedUpdate.completed()).isTrue();
 
         assertThat(service.delete(tomorrow.id())).isTrue();
         assertThat(service.allPlans()).hasSize(3);

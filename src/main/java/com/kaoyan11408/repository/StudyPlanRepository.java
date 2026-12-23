@@ -17,4 +17,6 @@ public interface StudyPlanRepository {
     boolean update(long id, StudyPlanDraft draft, LocalDateTime updatedAt);
 
     boolean delete(long id);
+
+    boolean setCompleted(long id, boolean completed, LocalDateTime updatedAt);
 }
