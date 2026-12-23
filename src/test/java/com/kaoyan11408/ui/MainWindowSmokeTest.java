@@ -690,7 +690,7 @@ class MainWindowSmokeTest {
     }
 
     @Test
-    void todayAndReviewHaveEmptyStatesWhenNothingIsDue(FxRobot robot) throws Exception {
+    void todayAndReviewHistoryHaveEmptyStatesWhenNothingIsDue(FxRobot robot) throws Exception {
         Button todayButton = robot.lookup("#navTodayButton").queryButton();
         robot.interact(todayButton::fire);
         WaitForAsyncUtils.waitForFxEvents();
@@ -707,10 +707,15 @@ class MainWindowSmokeTest {
         robot.interact(reviewButton::fire);
         WaitForAsyncUtils.waitForFxEvents();
 
-        assertThat(robot.lookup("#finishedPane").query().isVisible()).isTrue();
-        assertThat(robot.lookup("#finishedTitle").queryAs(Label.class).getText())
-                .isEqualTo("今天没有需要复习的错题");
-        assertThat(robot.lookup("#progressLabel").queryAs(Label.class).getText()).isEmpty();
+        assertThat(robot.lookup("#historyRoot").queryAs(Node.class)).isNotNull();
+        YearMonth currentMonth = YearMonth.from(LocalDate.now());
+        assertThat(robot.lookup("#historyMonthLabel").queryAs(Label.class).getText())
+                .isEqualTo(currentMonth.getYear() + "年" + currentMonth.getMonthValue() + "月");
+        assertThat(robot.lookup("#historyDetailTitle").queryAs(Label.class).getText())
+                .contains("已复习 0 题");
+        assertThat(robot.lookup("#historyList").queryListView().getItems()).isEmpty();
+        assertThat(robot.lookup("#progressLabel").queryAll()).isEmpty();
+        assertThat(showingChildStages("复习记录")).isEmpty();
     }
 
     @Test
@@ -753,8 +758,8 @@ class MainWindowSmokeTest {
                 .isEqualTo("高数复习");
         assertThat(robot.lookup(".plan-time").queryAs(Label.class).getText())
                 .isEqualTo("08:15 – 09:15");
-        assertThat(robot.lookup("#planDay-" + today).queryButton().getText())
-                .endsWith("1项");
+        assertThat(textsIn(robot.lookup("#planDay-" + today).query(), ".calendar-day-count"))
+                .containsExactly("1项");
         saveNodeSnapshot(robot.lookup("#root").query(), "phase3-plan-calendar.png");
 
         Button nextMonth = robot.lookup("#nextMonthButton").queryButton();
@@ -809,10 +814,120 @@ class MainWindowSmokeTest {
                 () -> robot.lookup(".dialog-pane").queryAll().isEmpty());
         WaitForAsyncUtils.waitForFxEvents();
         assertThat(planList(robot).getItems()).isEmpty();
-        assertThat(robot.lookup("#planDay-" + today).queryButton().getText())
-                .isEqualTo(Integer.toString(today.getDayOfMonth()));
+        assertThat(textsIn(robot.lookup("#planDay-" + today).query(), ".calendar-day-count"))
+                .isEmpty();
+        assertThat(textsIn(robot.lookup("#planDay-" + today).query(), ".calendar-day-number"))
+                .containsExactly(Integer.toString(today.getDayOfMonth()));
         assertThat(robot.lookup("#selectedDateLabel").queryAs(Label.class).getText())
                 .contains("0 项计划");
+    }
+
+    @Test
+    void planCalendarShowsHolidayWorkdayAndCombinedPlanMarkers(FxRobot robot) throws Exception {
+        Button planNav = robot.lookup("#navPlanButton").queryButton();
+        robot.interact(planNav::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+
+        YearMonth targetMonth = YearMonth.of(2026, 2);
+        YearMonth currentMonth = YearMonth.from(LocalDate.now());
+        Button monthStep = robot.lookup(currentMonth.isAfter(targetMonth)
+                ? "#prevMonthButton" : "#nextMonthButton").queryButton();
+        while (!robot.lookup("#monthLabel").queryAs(Label.class).getText()
+                .equals("2026年2月")) {
+            robot.interact(monthStep::fire);
+            WaitForAsyncUtils.waitForFxEvents();
+        }
+        assertThat(robot.lookup(".calendar-data-note").queryAll()).isEmpty();
+
+        Button springFestival = robot.lookup("#planDay-2026-02-15").queryButton();
+        assertThat(springFestival.getStyleClass()).contains("holiday", "weekend");
+        assertThat(textsIn(springFestival, ".calendar-day-holiday")).containsExactly("春节");
+        assertThat(textsIn(springFestival, ".calendar-day-workday")).isEmpty();
+
+        Button adjustedWorkday = robot.lookup("#planDay-2026-02-14").queryButton();
+        assertThat(adjustedWorkday.getStyleClass()).contains("workday-shift");
+        assertThat(textsIn(adjustedWorkday, ".calendar-day-workday")).containsExactly("班");
+        assertThat(adjustedWorkday.getTooltip().getText()).contains("调休上班");
+
+        Button weekdayHoliday = robot.lookup("#planDay-2026-02-16").queryButton();
+        assertThat(weekdayHoliday.getStyleClass()).contains("holiday");
+        assertThat(weekdayHoliday.getStyleClass()).doesNotContain("weekend");
+        assertThat(textsIn(weekdayHoliday, ".calendar-day-holiday")).containsExactly("春节");
+
+        robot.interact(springFestival::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        Button addPlan = robot.lookup("#addPlanButton").queryButton();
+        Platform.runLater(addPlan::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> !robot.lookup("#planTitleField").queryAll().isEmpty());
+        setText(robot, "#planTitleField", "春节复习");
+        Button savePlan = robot.lookup("#planSaveButton").queryButton();
+        robot.interact(savePlan::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> robot.lookup("#planTitleField").queryAll().isEmpty());
+        WaitForAsyncUtils.waitForFxEvents();
+
+        Button holidayWithPlan = robot.lookup("#planDay-2026-02-15").queryButton();
+        assertThat(textsIn(holidayWithPlan, ".calendar-day-holiday")).containsExactly("春节");
+        assertThat(textsIn(holidayWithPlan, ".calendar-day-count")).containsExactly("1项");
+        assertThat(holidayWithPlan.getTooltip().getText())
+                .contains("春节（放假）").contains("1 项学习计划");
+        saveNodeSnapshot(robot.lookup("#root").query(), "phase4-plan-holiday-calendar.png");
+    }
+
+    @Test
+    void planCalendarCanSyncLocalIcsAndAutoRefresh(FxRobot robot) throws Exception {
+        LocalDate today = LocalDate.now();
+        String start = today.toString().replace("-", "");
+        String end = today.plusDays(1).toString().replace("-", "");
+        Path icsFile = dbPath.getParent().resolve("host-calendar.ics");
+        String firstEvent = """
+                BEGIN:VCALENDAR\r
+                VERSION:2.0\r
+                BEGIN:VEVENT\r
+                UID:host-calendar-test\r
+                DTSTART;VALUE=DATE:%s\r
+                DTEND;VALUE=DATE:%s\r
+                SUMMARY:本机日程测试\r
+                LOCATION:自习室\r
+                END:VEVENT\r
+                END:VCALENDAR\r
+                """.formatted(start, end);
+        Files.writeString(icsFile, firstEvent);
+        String sqlPath = icsFile.toAbsolutePath().toString().replace("'", "''");
+        executeSql("INSERT OR REPLACE INTO settings(key,value) VALUES"
+                + "('local_calendar_ics_path','" + sqlPath + "')");
+
+        Button planNav = robot.lookup("#navPlanButton").queryButton();
+        robot.interact(planNav::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> !robot.lookup(".host-event-title").queryAllAs(Label.class).isEmpty());
+        assertThat(robot.lookup("#hostEventsBox").query().isVisible()).isTrue();
+        assertThat(robot.lookup(".host-event-title").queryAs(Label.class).getText())
+                .isEqualTo("本机日程测试");
+        assertThat(robot.lookup(".host-event-meta").queryAs(Label.class).getText())
+                .contains("全天").contains("自习室");
+        assertThat(robot.lookup("#planDay-" + today).queryButton().lookupAll(
+                ".calendar-day-host-dot")).hasSize(1);
+        assertThat(robot.lookup("#planDay-" + today).queryButton().getTooltip().getText())
+                .contains("本机日程：本机日程测试");
+        assertThat(robot.lookup("#hostCalendarButton").queryAs(MenuButton.class)
+                .getTooltip().getText()).contains("host-calendar.ics");
+
+        String updatedEvent = firstEvent.replace("本机日程测试", "本机日程更新啦");
+        Files.writeString(icsFile, updatedEvent);
+        WaitForAsyncUtils.waitFor(7, TimeUnit.SECONDS,
+                () -> robot.lookup(".host-event-title").queryAllAs(Label.class).stream()
+                        .anyMatch(label -> "本机日程更新啦".equals(label.getText())));
+        WaitForAsyncUtils.waitForFxEvents();
+        WaitForAsyncUtils.waitFor(2, TimeUnit.SECONDS,
+                () -> robot.lookup("#planDay-" + today).queryButton().lookupAll(
+                        ".calendar-day-host-dot").size() == 1);
+        assertThat(robot.lookup("#hostEventsBox").query().isVisible()).isTrue();
+        assertThat(robot.lookup("#planDay-" + today).queryButton().lookupAll(
+                ".calendar-day-host-dot")).hasSize(1);
+        saveNodeSnapshot(robot.lookup("#root").query(), "phase4-plan-host-calendar.png");
     }
 
     @Test
@@ -1012,22 +1127,24 @@ class MainWindowSmokeTest {
         assertThat(robot.lookup("#dueList").query().isVisible()).isTrue();
 
         Button history = robot.lookup("#historyButton").queryButton();
-        Platform.runLater(history::fire);
-        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+        robot.interact(history::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        WaitForAsyncUtils.waitFor(2, TimeUnit.SECONDS,
                 () -> !robot.lookup("#historyRoot").queryAll().isEmpty());
-        assertChildWindowsAreIndependent(robot);
+        assertThat(showingChildStages("复习记录")).isEmpty();
         LocalDate today = LocalDate.now();
-        assertThat(robot.lookup("#monthLabel").queryAs(Label.class).getText())
+        assertThat(robot.lookup("#historyMonthLabel").queryAs(Label.class).getText())
                 .isEqualTo(today.getYear() + "年" + today.getMonthValue() + "月");
-        Button todayCell = robot.lookup("#historyDay-" + today).queryButton();
-        assertThat(todayCell.getText()).isEqualTo(today.getDayOfMonth() + "\n1题");
+        assertThat(textsIn(robot.lookup("#historyDay-" + today).query(), ".calendar-day-count"))
+                .containsExactly("1题");
         assertThat(robot.lookup("#historyDetailTitle").queryAs(Label.class).getText())
-                .contains("已复习 1 道");
+                .contains("已复习 1 题");
         WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
                 () -> !robot.lookup(".history-entry-title").queryAllAs(Label.class).isEmpty());
         assertThat(robot.lookup(".history-entry-title").queryAllAs(Label.class))
                 .extracting(Label::getText).contains("Review flow question");
         saveNodeSnapshot(robot.lookup("#historyRoot").query(), "phase2-review-history.png");
+        saveNodeSnapshot(robot.lookup("#root").query(), "phase4-review-history-embedded.png");
 
         Node historyEntry = robot.lookup("#historyList .history-entry").query();
         Platform.runLater(() -> historyEntry.getOnMouseClicked().handle(null));
@@ -1041,10 +1158,17 @@ class MainWindowSmokeTest {
         assertThat(robot.lookup("#historyRoot").query().isDisabled()).isFalse();
         WaitForAsyncUtils.waitFor(2, TimeUnit.SECONDS,
                 () -> robot.lookup(".detail-window").queryAll().isEmpty());
-        Button historyClose = robot.lookup("#historyCloseButton").queryButton();
-        robot.interact(historyClose::fire);
-        WaitForAsyncUtils.waitFor(2, TimeUnit.SECONDS,
-                () -> robot.lookup("#historyRoot").queryAll().isEmpty());
+        Button todayNavAgain = robot.lookup("#navTodayButton").queryButton();
+        robot.interact(todayNavAgain::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#historyRoot").queryAll()).isEmpty();
+        Button reviewNav = robot.lookup("#navReviewButton").queryButton();
+        robot.interact(reviewNav::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#historyRoot").queryAs(Node.class)).isNotNull();
+        assertThat(robot.lookup("#historyMonthLabel").queryAs(Label.class).getText())
+                .isEqualTo(today.getYear() + "年" + today.getMonthValue() + "月");
+        assertThat(showingChildStages("复习记录")).isEmpty();
     }
 
     private static void openAddDialog(FxRobot robot) throws Exception {
@@ -1141,6 +1265,13 @@ class MainWindowSmokeTest {
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static ListView<StudyPlan> planList(FxRobot robot) {
         return (ListView) robot.lookup("#planList").queryListView();
+    }
+
+    private static List<String> textsIn(Node root, String selector) {
+        return root.lookupAll(selector).stream()
+                .filter(Label.class::isInstance)
+                .map(node -> ((Label) node).getText())
+                .toList();
     }
 
     @SuppressWarnings("unchecked")
