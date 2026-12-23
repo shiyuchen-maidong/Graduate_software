@@ -39,8 +39,6 @@ public final class ReviewHistoryController {
     @FXML
     private Label historyMonthLabel;
     @FXML
-    private Label historyHolidayCoverageLabel;
-    @FXML
     private GridPane reviewCalendarGrid;
     @FXML
     private Label historyDetailTitle;
@@ -83,12 +81,11 @@ public final class ReviewHistoryController {
             }
         }
         MonthCalendarRenderer.render(reviewCalendarGrid, month, selected, reviewService.today(),
-                marks, holidayService, "historyDay", date -> {
+                marks, Map.of(), holidayService, "historyDay", date -> {
                     selected = date;
                     rebuildCalendar();
                     refreshDetails();
                 });
-        historyHolidayCoverageLabel.setText(holidayService.coverageText(month.getYear()));
     }
 
     private void refreshDetails() {

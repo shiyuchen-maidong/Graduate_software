@@ -1,9 +1,14 @@
 package com.kaoyan11408.ui;
 
 import com.kaoyan11408.db.DataAccessException;
+import com.kaoyan11408.model.CalendarEvent;
 import com.kaoyan11408.model.StudyPlan;
+import com.kaoyan11408.service.HostCalendarService;
 import com.kaoyan11408.service.HolidayService;
 import com.kaoyan11408.service.StudyPlanService;
+import javafx.animation.Animation;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.fxml.FXML;
@@ -12,30 +17,55 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.MenuButton;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.stage.FileChooser;
+import javafx.util.Duration;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 
 /** 学习计划：月历显示每天计划数量，点击日期查看、添加、编辑和删除当天计划。 */
 public final class PlanController {
     private static final DateTimeFormatter DATE_FORMAT =
             DateTimeFormatter.ofPattern("yyyy年M月d日 EEEE", Locale.CHINA);
+    private static final Comparator<CalendarEvent> EVENT_ORDER =
+            Comparator.comparing(CalendarEvent::allDay).reversed()
+                    .thenComparing(CalendarEvent::start)
+                    .thenComparing(CalendarEvent::summary);
 
     private final StudyPlanService planService;
     private final HolidayService holidayService;
+    private final HostCalendarService hostCalendarService;
     private final ObservableList<StudyPlan> plansForDay = FXCollections.observableArrayList();
+    private final ObservableList<CalendarEvent> hostEventsForDay =
+            FXCollections.observableArrayList();
     private List<StudyPlan> allPlans = List.of();
+    private Map<LocalDate, List<CalendarEvent>> hostEventsByDate = Map.of();
+    private Path observedHostCalendar;
+    private long observedModified = -1;
+    private long observedSize = -1;
+    private YearMonth observedHostMonth;
+    private String hostCalendarError;
+    private Timeline hostCalendarPoll;
     private YearMonth month;
     private LocalDate selectedDate;
 
@@ -43,8 +73,6 @@ public final class PlanController {
     private BorderPane planRoot;
     @FXML
     private Label monthLabel;
-    @FXML
-    private Label holidayCoverageLabel;
     @FXML
     private GridPane calendarGrid;
     @FXML
@@ -55,14 +83,18 @@ public final class PlanController {
     private Button editPlanButton;
     @FXML
     private Button deletePlanButton;
+    @FXML
+    private MenuButton hostCalendarButton;
+    @FXML
+    private VBox hostEventsBox;
+    @FXML
+    private ListView<CalendarEvent> hostEventList;
 
-    public PlanController(StudyPlanService planService) {
-        this(planService, HolidayService.loadDefault());
-    }
-
-    public PlanController(StudyPlanService planService, HolidayService holidayService) {
+    public PlanController(StudyPlanService planService, HolidayService holidayService,
+                          HostCalendarService hostCalendarService) {
         this.planService = planService;
         this.holidayService = holidayService;
+        this.hostCalendarService = hostCalendarService;
     }
 
     @FXML
@@ -74,13 +106,25 @@ public final class PlanController {
         planList.setCellFactory(list -> new PlanCell());
         planList.getSelectionModel().selectedItemProperty().addListener(
                 (obs, oldValue, newValue) -> updateActions());
+        hostEventList.setItems(hostEventsForDay);
+        hostEventList.setCellFactory(list -> new HostEventCell());
+        Label hostPlaceholder = new Label("这一天没有本机日历日程");
+        hostPlaceholder.getStyleClass().add("list-placeholder");
+        hostEventList.setPlaceholder(hostPlaceholder);
+        hostEventsBox.setVisible(false);
+        hostEventsBox.setManaged(false);
         selectedDate = planService.today();
         month = YearMonth.from(selectedDate);
+        updateHostCalendarTooltip();
+        hostCalendarPoll = new Timeline(new KeyFrame(Duration.seconds(2), event -> pollHostCalendar()));
+        hostCalendarPoll.setCycleCount(Animation.INDEFINITE);
+        hostCalendarPoll.play();
         refresh();
     }
 
     public void refresh() {
         allPlans = planService.allPlans();
+        reloadHostCalendarForMonth(false);
         rebuildCalendar();
         loadSelectedDay();
     }
@@ -99,19 +143,31 @@ public final class PlanController {
                         entry.getValue() + " 项学习计划"));
             }
         }
+        Map<LocalDate, String> hostDescriptions = new HashMap<>();
+        for (Map.Entry<LocalDate, List<CalendarEvent>> entry : hostEventsByDate.entrySet()) {
+            String names = entry.getValue().stream()
+                    .map(CalendarEvent::summary)
+                    .reduce((left, right) -> left + "；" + right)
+                    .orElse("");
+            hostDescriptions.put(entry.getKey(), "本机日程：" + names);
+        }
         MonthCalendarRenderer.render(calendarGrid, month, selectedDate, planService.today(),
-                marks, holidayService, "planDay", date -> {
+                marks, hostDescriptions, holidayService, "planDay", date -> {
                     selectedDate = date;
                     rebuildCalendar();
                     loadSelectedDay();
                 });
-        holidayCoverageLabel.setText(holidayService.coverageText(month.getYear()));
     }
 
     private void loadSelectedDay() {
         plansForDay.setAll(allPlans.stream()
                 .filter(plan -> plan.planDate().equals(selectedDate))
                 .toList());
+        List<CalendarEvent> dayEvents = hostEventsByDate.getOrDefault(selectedDate, List.of());
+        hostEventsForDay.setAll(dayEvents);
+        boolean showHostEvents = !dayEvents.isEmpty();
+        hostEventsBox.setVisible(showHostEvents);
+        hostEventsBox.setManaged(showHostEvents);
         selectedDateLabel.setText(selectedDate.format(DATE_FORMAT)
                 + "  ·  " + plansForDay.size() + " 项计划");
         updateActions();
@@ -138,6 +194,7 @@ public final class PlanController {
         if (selectedDate == null || !YearMonth.from(selectedDate).equals(month)) {
             selectedDate = month.atDay(1);
         }
+        reloadHostCalendarForMonth(false);
         rebuildCalendar();
         loadSelectedDay();
     }
@@ -209,16 +266,164 @@ public final class PlanController {
         }
     }
 
+    @FXML
+    private void handleChooseIcsFile() {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("选择本机日历 ICS 文件");
+        chooser.getExtensionFilters().add(
+                new FileChooser.ExtensionFilter("iCalendar 文件 (*.ics)", "*.ics"));
+        File file = chooser.showOpenDialog(
+                planRoot.getScene() == null ? null : planRoot.getScene().getWindow());
+        if (file == null) {
+            return;
+        }
+        try {
+            hostCalendarService.eventsBetween(
+                    file.toPath(), month.atDay(1), month.atEndOfMonth());
+            hostCalendarService.setSourceFile(file.toPath());
+        } catch (IOException | RuntimeException e) {
+            showError("无法读取本机日历",
+                    e.getMessage() == null ? "请确认选择的是有效的 ICS 日历文件" : e.getMessage());
+            return;
+        }
+        observedHostCalendar = null;
+        observedModified = -1;
+        observedSize = -1;
+        observedHostMonth = null;
+        reloadHostCalendarForMonth(true);
+        rebuildCalendar();
+        loadSelectedDay();
+    }
+
+    @FXML
+    private void handleRefreshHostCalendar() {
+        if (hostCalendarService.sourceFile().isEmpty()) {
+            showError("本机日历", "请先选择 ICS 文件");
+            return;
+        }
+        boolean changed = reloadHostCalendarForMonth(true);
+        if (hostCalendarError != null) {
+            if (changed) {
+                rebuildCalendar();
+                loadSelectedDay();
+            }
+            showError("无法读取本机日历", hostCalendarError);
+            return;
+        }
+        if (changed) {
+            rebuildCalendar();
+            loadSelectedDay();
+        }
+    }
+
+    @FXML
+    private void handleClearHostCalendar() {
+        hostCalendarService.clearSourceFile();
+        observedHostCalendar = null;
+        observedModified = -1;
+        observedSize = -1;
+        observedHostMonth = null;
+        reloadHostCalendarForMonth(true);
+        rebuildCalendar();
+        loadSelectedDay();
+    }
+
+    private void pollHostCalendar() {
+        if (month == null) {
+            return;
+        }
+        if (reloadHostCalendarForMonth(false)) {
+            rebuildCalendar();
+            loadSelectedDay();
+        }
+    }
+
+    private boolean reloadHostCalendarForMonth(boolean force) {
+        Optional<Path> source = hostCalendarService.sourceFile();
+        if (source.isEmpty()) {
+            boolean changed = !hostEventsByDate.isEmpty();
+            hostEventsByDate = Map.of();
+            observedHostCalendar = null;
+            observedModified = -1;
+            observedSize = -1;
+            observedHostMonth = null;
+            hostCalendarError = null;
+            updateHostCalendarTooltip();
+            return changed;
+        }
+        Path file = source.get();
+        try {
+            long modified = Files.getLastModifiedTime(file).toMillis();
+            long size = Files.size(file);
+            if (!force && file.equals(observedHostCalendar)
+                    && modified == observedModified && size == observedSize
+                    && month.equals(observedHostMonth)) {
+                return false;
+            }
+            List<CalendarEvent> events = hostCalendarService.eventsBetween(
+                    file, month.atDay(1), month.atEndOfMonth());
+            Map<LocalDate, List<CalendarEvent>> grouped = new LinkedHashMap<>();
+            for (int day = 1; day <= month.lengthOfMonth(); day++) {
+                LocalDate date = month.atDay(day);
+                List<CalendarEvent> dayEvents = events.stream()
+                        .filter(event -> event.occursOn(date))
+                        .sorted(EVENT_ORDER)
+                        .toList();
+                if (!dayEvents.isEmpty()) {
+                    grouped.put(date, dayEvents);
+                }
+            }
+            boolean changed = !grouped.equals(hostEventsByDate);
+            hostEventsByDate = grouped;
+            observedHostCalendar = file;
+            observedModified = modified;
+            observedSize = size;
+            observedHostMonth = month;
+            hostCalendarError = null;
+            updateHostCalendarTooltip();
+            return changed;
+        } catch (IOException | RuntimeException e) {
+            boolean changed = !hostEventsByDate.isEmpty();
+            hostEventsByDate = Map.of();
+            observedHostCalendar = file;
+            observedModified = -1;
+            observedSize = -1;
+            observedHostMonth = month;
+            hostCalendarError = e.getMessage() == null
+                    ? e.getClass().getSimpleName() : e.getMessage();
+            updateHostCalendarTooltip();
+            return changed;
+        }
+    }
+
+    private void updateHostCalendarTooltip() {
+        String text;
+        if (hostCalendarError != null) {
+            text = "本机日历读取失败：" + hostCalendarError;
+        } else {
+            Optional<Path> source = hostCalendarService.sourceFile();
+            text = source.map(path -> "本机日历：" + path.getFileName()
+                            + "\n本机文件变化后自动同步")
+                    .orElse("本机日历：选择 Outlook 或系统导出的 ICS 文件");
+        }
+        hostCalendarButton.setTooltip(new Tooltip(text));
+    }
+
     private List<String> stylesheets() {
         return planRoot.getScene() == null
                 ? List.of() : List.copyOf(planRoot.getScene().getStylesheets());
     }
 
     private void showError(String message) {
+        showError("操作失败", message);
+    }
+
+    private void showError(String title, String message) {
         javafx.scene.control.Alert alert = new javafx.scene.control.Alert(
                 javafx.scene.control.Alert.AlertType.ERROR, message);
-        alert.setTitle("操作失败");
+        alert.setTitle(title);
         alert.setHeaderText(null);
+        alert.getDialogPane().getStylesheets().addAll(stylesheets());
         ChildWindowSupport.showAndWait(alert);
     }
 
@@ -266,6 +471,40 @@ public final class PlanController {
             content.setText(hasContent ? item.content() : "");
             content.setVisible(hasContent);
             content.setManaged(hasContent);
+            setGraphic(card);
+        }
+    }
+
+    private final class HostEventCell extends ListCell<CalendarEvent> {
+        private final VBox card = new VBox(3.0);
+        private final HBox top = new HBox(8.0);
+        private final Label title = new Label();
+        private final Label badge = new Label("本机");
+        private final Label meta = new Label();
+
+        private HostEventCell() {
+            card.getStyleClass().add("host-event-card");
+            title.getStyleClass().add("host-event-title");
+            title.setWrapText(true);
+            HBox.setHgrow(title, Priority.ALWAYS);
+            badge.getStyleClass().add("host-event-badge");
+            top.setAlignment(Pos.CENTER_LEFT);
+            top.getChildren().addAll(title, badge);
+            meta.getStyleClass().add("host-event-meta");
+            meta.setWrapText(true);
+            card.getChildren().addAll(top, meta);
+        }
+
+        @Override
+        protected void updateItem(CalendarEvent item, boolean empty) {
+            super.updateItem(item, empty);
+            if (empty || item == null) {
+                setGraphic(null);
+                return;
+            }
+            title.setText(item.summary());
+            String location = item.location() == null ? "" : item.location().strip();
+            meta.setText(item.timeText() + (location.isEmpty() ? "" : " · " + location));
             setGraphic(card);
         }
     }

@@ -88,11 +88,4 @@ public final class HolidayService {
         return coveredYears.contains(year);
     }
 
-    public String coverageText(int year) {
-        if (!coveredYears.contains(year)) {
-            return "该年份暂无节假日数据";
-        }
-        return "节假日：" + coveredYears.first()
-                + "–" + coveredYears.last() + "（离线数据）";
-    }
 }

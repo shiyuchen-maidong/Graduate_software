@@ -837,8 +837,7 @@ class MainWindowSmokeTest {
             robot.interact(monthStep::fire);
             WaitForAsyncUtils.waitForFxEvents();
         }
-        assertThat(robot.lookup("#holidayCoverageLabel").queryAs(Label.class).getText())
-                .contains("2025–2027");
+        assertThat(robot.lookup(".calendar-data-note").queryAll()).isEmpty();
 
         Button springFestival = robot.lookup("#planDay-2026-02-15").queryButton();
         assertThat(springFestival.getStyleClass()).contains("holiday", "weekend");
@@ -874,6 +873,61 @@ class MainWindowSmokeTest {
         assertThat(holidayWithPlan.getTooltip().getText())
                 .contains("春节（放假）").contains("1 项学习计划");
         saveNodeSnapshot(robot.lookup("#root").query(), "phase4-plan-holiday-calendar.png");
+    }
+
+    @Test
+    void planCalendarCanSyncLocalIcsAndAutoRefresh(FxRobot robot) throws Exception {
+        LocalDate today = LocalDate.now();
+        String start = today.toString().replace("-", "");
+        String end = today.plusDays(1).toString().replace("-", "");
+        Path icsFile = dbPath.getParent().resolve("host-calendar.ics");
+        String firstEvent = """
+                BEGIN:VCALENDAR\r
+                VERSION:2.0\r
+                BEGIN:VEVENT\r
+                UID:host-calendar-test\r
+                DTSTART;VALUE=DATE:%s\r
+                DTEND;VALUE=DATE:%s\r
+                SUMMARY:本机日程测试\r
+                LOCATION:自习室\r
+                END:VEVENT\r
+                END:VCALENDAR\r
+                """.formatted(start, end);
+        Files.writeString(icsFile, firstEvent);
+        String sqlPath = icsFile.toAbsolutePath().toString().replace("'", "''");
+        executeSql("INSERT OR REPLACE INTO settings(key,value) VALUES"
+                + "('local_calendar_ics_path','" + sqlPath + "')");
+
+        Button planNav = robot.lookup("#navPlanButton").queryButton();
+        robot.interact(planNav::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> !robot.lookup(".host-event-title").queryAllAs(Label.class).isEmpty());
+        assertThat(robot.lookup("#hostEventsBox").query().isVisible()).isTrue();
+        assertThat(robot.lookup(".host-event-title").queryAs(Label.class).getText())
+                .isEqualTo("本机日程测试");
+        assertThat(robot.lookup(".host-event-meta").queryAs(Label.class).getText())
+                .contains("全天").contains("自习室");
+        assertThat(robot.lookup("#planDay-" + today).queryButton().lookupAll(
+                ".calendar-day-host-dot")).hasSize(1);
+        assertThat(robot.lookup("#planDay-" + today).queryButton().getTooltip().getText())
+                .contains("本机日程：本机日程测试");
+        assertThat(robot.lookup("#hostCalendarButton").queryAs(MenuButton.class)
+                .getTooltip().getText()).contains("host-calendar.ics");
+
+        String updatedEvent = firstEvent.replace("本机日程测试", "本机日程更新啦");
+        Files.writeString(icsFile, updatedEvent);
+        WaitForAsyncUtils.waitFor(7, TimeUnit.SECONDS,
+                () -> robot.lookup(".host-event-title").queryAllAs(Label.class).stream()
+                        .anyMatch(label -> "本机日程更新啦".equals(label.getText())));
+        WaitForAsyncUtils.waitForFxEvents();
+        WaitForAsyncUtils.waitFor(2, TimeUnit.SECONDS,
+                () -> robot.lookup("#planDay-" + today).queryButton().lookupAll(
+                        ".calendar-day-host-dot").size() == 1);
+        assertThat(robot.lookup("#hostEventsBox").query().isVisible()).isTrue();
+        assertThat(robot.lookup("#planDay-" + today).queryButton().lookupAll(
+                ".calendar-day-host-dot")).hasSize(1);
+        saveNodeSnapshot(robot.lookup("#root").query(), "phase4-plan-host-calendar.png");
     }
 
     @Test

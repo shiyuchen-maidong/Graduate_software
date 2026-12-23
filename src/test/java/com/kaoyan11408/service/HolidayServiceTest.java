@@ -47,7 +47,5 @@ class HolidayServiceTest {
         assertThat(holidays.coversYear(2027)).isTrue();
         assertThat(holidays.coversYear(2024)).isFalse();
         assertThat(holidays.find(LocalDate.of(2030, 1, 1))).isEmpty();
-        assertThat(holidays.coverageText(2026)).contains("2025–2027");
-        assertThat(holidays.coverageText(2030)).isEqualTo("该年份暂无节假日数据");
     }
 }

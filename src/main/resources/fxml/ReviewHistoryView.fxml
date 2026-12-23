@@ -19,7 +19,6 @@
                     styleClass="history-nav-button"/>
             <Button fx:id="historyTodayButton" onAction="#handleToday" text="今天"
                     styleClass="secondary-button"/>
-            <Label fx:id="historyHolidayCoverageLabel" styleClass="calendar-data-note"/>
             <Region HBox.hgrow="ALWAYS"/>
         </HBox>
     </top>

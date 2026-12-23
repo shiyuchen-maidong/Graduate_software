@@ -880,6 +880,65 @@
     -fx-border-width: 2px;
 }
 
+.calendar-day-host-dot {
+    -fx-background-color: #c17d52;
+    -fx-background-radius: 999px;
+    -fx-min-width: 4px;
+    -fx-min-height: 4px;
+    -fx-max-width: 4px;
+    -fx-max-height: 4px;
+}
+
+.host-events-title {
+    -fx-font-size: 13px;
+    -fx-font-weight: 700;
+    -fx-text-fill: #4d4535;
+    -fx-padding: 4px 0 0 0;
+}
+
+.host-event-list {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-padding: 0;
+}
+
+.host-event-list .list-cell {
+    -fx-background-color: transparent;
+    -fx-padding: 0 0 6px 0;
+}
+
+.host-event-list .list-cell:empty {
+    -fx-padding: 0;
+}
+
+.host-event-card {
+    -fx-background-color: #f6efe0;
+    -fx-background-radius: 8px;
+    -fx-border-color: #e2d8c5;
+    -fx-border-radius: 8px;
+    -fx-padding: 8px 12px;
+}
+
+.host-event-title {
+    -fx-font-size: 13px;
+    -fx-font-weight: 700;
+    -fx-text-fill: #2f2a20;
+}
+
+.host-event-meta {
+    -fx-font-size: 11px;
+    -fx-text-fill: #6a604e;
+}
+
+.host-event-badge {
+    -fx-font-size: 10px;
+    -fx-font-weight: 700;
+    -fx-text-fill: #8a5a37;
+    -fx-background-color: #f1dfc5;
+    -fx-background-radius: 999px;
+    -fx-padding: 1px 6px;
+}
+
 .history-detail-title {
     -fx-font-size: 16px;
     -fx-font-weight: 700;
@@ -1033,12 +1092,6 @@
 
 .review-history-toolbar {
     -fx-padding: 0 0 14px 0;
-}
-
-.calendar-data-note {
-    -fx-font-size: 11px;
-    -fx-text-fill: #897b63;
-    -fx-padding: 0 0 0 4px;
 }
 
 .history-weekday.weekend {

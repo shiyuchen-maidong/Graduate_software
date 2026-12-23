@@ -8,6 +8,7 @@ import javafx.scene.control.Tooltip;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 import java.time.DayOfWeek;
@@ -33,6 +34,7 @@ public final class MonthCalendarRenderer {
 
     public static void render(GridPane grid, YearMonth month, LocalDate selected,
                               LocalDate today, Map<LocalDate, Mark> marks,
+                              Map<LocalDate, String> hostEventDescriptions,
                               HolidayService holidays, String dayIdPrefix,
                               Consumer<LocalDate> onSelect) {
         grid.getChildren().clear();
@@ -62,12 +64,13 @@ public final class MonthCalendarRenderer {
             LocalDate date = month.atDay(day);
             int index = offset + day - 1;
             grid.add(buildDayButton(date, selected, today, marks.get(date), holidays,
-                    dayIdPrefix, onSelect), index % 7, index / 7 + 1);
+                    hostEventDescriptions.get(date), dayIdPrefix, onSelect), index % 7, index / 7 + 1);
         }
     }
 
     private static Button buildDayButton(LocalDate date, LocalDate selected, LocalDate today,
                                          Mark mark, HolidayService holidays,
+                                         String hostEventDescription,
                                          String dayIdPrefix, Consumer<LocalDate> onSelect) {
         HolidayService.HolidayInfo holiday = holidays.find(date).orElse(null);
         boolean weekend = date.getDayOfWeek() == DayOfWeek.SATURDAY
@@ -112,6 +115,11 @@ public final class MonthCalendarRenderer {
             count.getStyleClass().add("calendar-day-count");
             content.getChildren().add(count);
         }
+        if (hostEventDescription != null && !hostEventDescription.isBlank()) {
+            Region dot = new Region();
+            dot.getStyleClass().add("calendar-day-host-dot");
+            content.getChildren().add(dot);
+        }
         button.setGraphic(content);
 
         StringBuilder tooltip = new StringBuilder(date.format(TOOLTIP_DATE));
@@ -121,6 +129,9 @@ public final class MonthCalendarRenderer {
         }
         if (mark != null) {
             tooltip.append('\n').append(mark.description());
+        }
+        if (hostEventDescription != null && !hostEventDescription.isBlank()) {
+            tooltip.append('\n').append(hostEventDescription);
         }
         button.setTooltip(new Tooltip(tooltip.toString()));
         button.setAccessibleText(tooltip.toString().replace('\n', '，'));

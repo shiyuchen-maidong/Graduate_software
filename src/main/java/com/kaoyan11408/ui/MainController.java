@@ -3,6 +3,7 @@ package com.kaoyan11408.ui;
 import com.kaoyan11408.AppContext;
 import com.kaoyan11408.db.DataAccessException;
 import com.kaoyan11408.service.HolidayService;
+import com.kaoyan11408.service.HostCalendarService;
 import com.kaoyan11408.viewmodel.QuestionBankViewModel;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
@@ -102,7 +103,8 @@ public final class MainController {
         historyController = new ReviewHistoryController(
                 context.reviewService(), context.questionService(), holidayService);
         historyView = loadView("/fxml/ReviewHistoryView.fxml", historyController);
-        planController = new PlanController(context.studyPlanService(), holidayService);
+        planController = new PlanController(context.studyPlanService(), holidayService,
+                new HostCalendarService(context.settingsRepository()));
         planView = loadView("/fxml/PlanView.fxml", planController);
         pomodoroController = new PomodoroController(context.studyLogService());
         pomodoroView = loadView("/fxml/PomodoroView.fxml", pomodoroController);
