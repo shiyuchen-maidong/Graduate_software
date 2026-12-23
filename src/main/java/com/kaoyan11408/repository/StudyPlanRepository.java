@@ -18,5 +18,6 @@ public interface StudyPlanRepository {
 
     boolean delete(long id);
 
-    boolean setCompleted(long id, boolean completed, LocalDateTime updatedAt);
+    boolean setCompleted(long id, boolean completed, LocalDateTime completedAt,
+                         LocalDateTime updatedAt);
 }

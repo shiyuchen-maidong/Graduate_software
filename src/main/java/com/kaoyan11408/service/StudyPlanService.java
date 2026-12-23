@@ -10,7 +10,10 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 public final class StudyPlanService {
@@ -33,6 +36,10 @@ public final class StudyPlanService {
         return LocalDate.now(clock);
     }
 
+    public LocalDateTime now() {
+        return LocalDateTime.now(clock).withNano(0);
+    }
+
     public List<StudyPlan> plansOn(LocalDate date) {
         return repository.findAll().stream()
                 .filter(plan -> plan.planDate().equals(date))
@@ -41,6 +48,7 @@ public final class StudyPlanService {
 
     public StudyPlan create(StudyPlanDraft draft) {
         StudyPlanDraft normalized = normalize(draft);
+        ensureNoOverlap(normalized, null);
         return repository.insert(normalized, LocalDateTime.now(clock).withNano(0));
     }
 
@@ -49,6 +57,7 @@ public final class StudyPlanService {
             throw new ValidationException("学习计划不存在或已被删除");
         }
         StudyPlanDraft normalized = normalize(draft);
+        ensureNoOverlap(normalized, id);
         LocalDateTime now = LocalDateTime.now(clock).withNano(0);
         if (!repository.update(id, normalized, now)) {
             throw new ValidationException("学习计划不存在或已被删除");
@@ -65,7 +74,8 @@ public final class StudyPlanService {
         if (repository.findById(id).isEmpty()) {
             throw new ValidationException("学习计划不存在或已被删除");
         }
-        if (!repository.setCompleted(id, completed, LocalDateTime.now(clock).withNano(0))) {
+        LocalDateTime now = LocalDateTime.now(clock).withNano(0);
+        if (!repository.setCompleted(id, completed, completed ? now : null, now)) {
             throw new ValidationException("学习计划不存在或已被删除");
         }
         return true;
@@ -88,11 +98,64 @@ public final class StudyPlanService {
         String content = draft.content() == null ? "" : draft.content().strip();
         String start = normalizeTime(draft.startTime());
         String end = normalizeTime(draft.endTime());
+        if (start.isEmpty() != end.isEmpty()) {
+            throw new ValidationException("请同时设置开始时间和结束时间");
+        }
         if (!start.isEmpty() && !end.isEmpty()
                 && LocalTime.parse(start, OUTPUT_TIME).isAfter(LocalTime.parse(end, OUTPUT_TIME))) {
             throw new ValidationException("结束时间不能早于开始时间");
         }
         return new StudyPlanDraft(date, subject, title, content, start, end);
+    }
+
+    private void ensureNoOverlap(StudyPlanDraft draft, Long excludeId) {
+        if (draft.startTime().isEmpty() || draft.endTime().isEmpty()) {
+            return;
+        }
+        for (StudyPlan existing : repository.findAll()) {
+            if ((excludeId != null && existing.id() == excludeId)
+                    || !existing.planDate().equals(draft.planDate())) {
+                continue;
+            }
+            if (overlaps(draft.startTime(), draft.endTime(),
+                    existing.startTime(), existing.endTime())) {
+                throw new ValidationException("时间段与「" + existing.title() + "」（"
+                        + existing.startTime() + "–" + existing.endTime()
+                        + "）重叠，请调整时间");
+            }
+        }
+    }
+
+    /** 返回已有计划之间的时间重叠关系，key 为计划 id。 */
+    public Map<Long, List<StudyPlan>> conflictsByPlan(List<StudyPlan> plans) {
+        Map<Long, List<StudyPlan>> conflicts = new LinkedHashMap<>();
+        for (int i = 0; i < plans.size(); i++) {
+            StudyPlan left = plans.get(i);
+            for (int j = i + 1; j < plans.size(); j++) {
+                StudyPlan right = plans.get(j);
+                if (!left.planDate().equals(right.planDate())) {
+                    continue;
+                }
+                if (overlaps(left.startTime(), left.endTime(),
+                        right.startTime(), right.endTime())) {
+                    conflicts.computeIfAbsent(left.id(), ignored -> new ArrayList<>()).add(right);
+                    conflicts.computeIfAbsent(right.id(), ignored -> new ArrayList<>()).add(left);
+                }
+            }
+        }
+        return conflicts;
+    }
+
+    private static boolean overlaps(String aStart, String aEnd, String bStart, String bEnd) {
+        if (aStart == null || aStart.isBlank() || aEnd == null || aEnd.isBlank()
+                || bStart == null || bStart.isBlank() || bEnd == null || bEnd.isBlank()) {
+            return false;
+        }
+        LocalTime startA = LocalTime.parse(aStart, OUTPUT_TIME);
+        LocalTime endA = LocalTime.parse(aEnd, OUTPUT_TIME);
+        LocalTime startB = LocalTime.parse(bStart, OUTPUT_TIME);
+        LocalTime endB = LocalTime.parse(bEnd, OUTPUT_TIME);
+        return startA.isBefore(endB) && startB.isBefore(endA);
     }
 
     private static String normalizeTime(String value) {

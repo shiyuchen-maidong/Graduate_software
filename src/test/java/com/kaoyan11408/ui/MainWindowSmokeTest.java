@@ -762,6 +762,24 @@ class MainWindowSmokeTest {
                 .containsExactly("1项");
         saveNodeSnapshot(robot.lookup("#root").query(), "phase3-plan-calendar.png");
 
+        Button addAgain = robot.lookup("#addPlanButton").queryButton();
+        Platform.runLater(addAgain::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> !robot.lookup("#planTitleField").queryAll().isEmpty());
+        setText(robot, "#planTitleField", "重叠计划");
+        choose(robot, "#planStartTimeBox", "08:30");
+        choose(robot, "#planEndTimeBox", "09:30");
+        Button saveOverlap = robot.lookup("#planSaveButton").queryButton();
+        robot.interact(saveOverlap::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#planTitleField").queryAll()).hasSize(1);
+        assertThat(robot.lookup("#planStatusLabel").queryAs(Label.class).getText())
+                .contains("重叠").contains("高数复习");
+        Button cancelOverlap = robot.lookup("#planCancelButton").queryButton();
+        robot.interact(cancelOverlap::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> robot.lookup("#planTitleField").queryAll().isEmpty());
+
         Button nextMonth = robot.lookup("#nextMonthButton").queryButton();
         robot.interact(nextMonth::fire);
         WaitForAsyncUtils.waitForFxEvents();
@@ -945,23 +963,37 @@ class MainWindowSmokeTest {
         robot.interact(todayNav::fire);
         WaitForAsyncUtils.waitForFxEvents();
         assertThat(robot.lookup("#todayPlanProgressLabel").queryAs(Label.class).getText())
-                .isEqualTo("已完成 0 / 2");
+                .startsWith("已完成 0 / 2").contains("完成率 0%");
+        assertThat(robot.lookup("#todayPlanOnTimeCount").queryAs(Label.class).getText())
+                .isEqualTo("按时完成 0");
+        assertThat(robot.lookup("#todayPlanPendingCount").queryAs(Label.class).getText())
+                .isEqualTo("待完成 2");
         List<CheckBox> checks = robot.lookup(".today-plan-check").queryAllAs(CheckBox.class).stream().toList();
         assertThat(checks).hasSize(2);
         assertThat(checks).allMatch(checkBox -> !checkBox.isSelected());
+        assertThat(robot.lookup(".today-plan-status").queryAllAs(Label.class))
+                .extracting(Label::getText).containsExactly("待完成", "待完成");
 
         robot.interact(checks.get(0)::fire);
         WaitForAsyncUtils.waitFor(2, TimeUnit.SECONDS,
                 () -> robot.lookup("#todayPlanProgressLabel").queryAs(Label.class)
-                        .getText().equals("已完成 1 / 2"));
+                        .getText().startsWith("已完成 1 / 2"));
+        assertThat(robot.lookup("#todayPlanProgressLabel").queryAs(Label.class).getText())
+                .contains("完成率 50%");
+        assertThat(robot.lookup("#todayPlanOnTimeCount").queryAs(Label.class).getText())
+                .isEqualTo("按时完成 1");
+        assertThat(robot.lookup("#todayPlanPendingCount").queryAs(Label.class).getText())
+                .isEqualTo("待完成 1");
         assertThat(scalar("SELECT COUNT(*) FROM study_plans WHERE completed=1")).isEqualTo(1);
+        assertThat(scalar("SELECT COUNT(*) FROM study_plans "
+                + "WHERE completed=1 AND completed_at IS NOT NULL")).isEqualTo(1);
         saveNodeSnapshot(robot.lookup("#root").query(), "phase5-today-plan-progress.png");
 
         Button reviewNav = robot.lookup("#navReviewButton").queryButton();
         robot.interact(reviewNav::fire);
         WaitForAsyncUtils.waitForFxEvents();
         assertThat(robot.lookup("#todayPlanProgressLabel").queryAs(Label.class).getText())
-                .isEqualTo("已完成 1 / 2");
+                .startsWith("已完成 1 / 2").contains("完成率 50%");
         assertThat(robot.lookup(".today-plan-check").queryAllAs(CheckBox.class).stream()
                 .filter(CheckBox::isSelected).map(CheckBox::getText).toList())
                 .containsExactly("高数复习");
@@ -971,14 +1003,20 @@ class MainWindowSmokeTest {
         robot.interact(second::fire);
         WaitForAsyncUtils.waitFor(2, TimeUnit.SECONDS,
                 () -> robot.lookup("#todayPlanProgressLabel").queryAs(Label.class)
-                        .getText().equals("已完成 2 / 2"));
+                        .getText().startsWith("已完成 2 / 2"));
+        assertThat(robot.lookup("#todayPlanProgressLabel").queryAs(Label.class).getText())
+                .contains("完成率 100%");
+        assertThat(robot.lookup("#todayPlanOnTimeCount").queryAs(Label.class).getText())
+                .isEqualTo("按时完成 2");
         assertThat(scalar("SELECT COUNT(*) FROM study_plans WHERE completed=1")).isEqualTo(2);
+        assertThat(scalar("SELECT COUNT(*) FROM study_plans "
+                + "WHERE completed=1 AND completed_at IS NOT NULL")).isEqualTo(2);
         saveNodeSnapshot(robot.lookup("#root").query(), "phase5-review-plan-progress.png");
 
         robot.interact(todayNav::fire);
         WaitForAsyncUtils.waitForFxEvents();
         assertThat(robot.lookup("#todayPlanProgressLabel").queryAs(Label.class).getText())
-                .isEqualTo("已完成 2 / 2");
+                .startsWith("已完成 2 / 2").contains("完成率 100%");
         assertThat(robot.lookup(".today-plan-check").queryAllAs(CheckBox.class))
                 .allMatch(CheckBox::isSelected);
 

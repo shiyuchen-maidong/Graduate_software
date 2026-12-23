@@ -64,6 +64,7 @@ public final class ReviewHistoryController {
         placeholder.getStyleClass().add("list-placeholder");
         historyList.setPlaceholder(placeholder);
         historyList.setCellFactory(list -> new ReviewLogCell(this::openDetail));
+        reviewPlanProgress.setCompact(true);
         reviewPlanProgress.configure(planService);
     }
 

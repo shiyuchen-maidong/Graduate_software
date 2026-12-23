@@ -84,7 +84,7 @@ public final class JdbcStudyPlanRepository implements StudyPlanRepository {
                 }
                 return new StudyPlan(keys.getLong(1), draft.planDate(), draft.subject(),
                         draft.title(), draft.content(), draft.startTime(), draft.endTime(),
-                        false, createdAt, createdAt);
+                        false, null, createdAt, createdAt);
             }
         } catch (SQLException e) {
             throw new DataAccessException("保存学习计划失败：" + e.getMessage(), e);
@@ -128,16 +128,22 @@ public final class JdbcStudyPlanRepository implements StudyPlanRepository {
     }
 
     @Override
-    public boolean setCompleted(long id, boolean completed, LocalDateTime updatedAt) {
+    public boolean setCompleted(long id, boolean completed, LocalDateTime completedAt,
+                                LocalDateTime updatedAt) {
         try (Connection connection = database.open();
              PreparedStatement statement = connection.prepareStatement("""
                      UPDATE study_plans
-                     SET completed = ?, updated_at = ?
+                     SET completed = ?, completed_at = ?, updated_at = ?
                      WHERE id = ?
                      """)) {
             statement.setInt(1, completed ? 1 : 0);
-            statement.setString(2, updatedAt.format(Database.TIMESTAMP_FORMAT));
-            statement.setLong(3, id);
+            if (completedAt == null) {
+                statement.setNull(2, java.sql.Types.VARCHAR);
+            } else {
+                statement.setString(2, completedAt.format(Database.TIMESTAMP_FORMAT));
+            }
+            statement.setString(3, updatedAt.format(Database.TIMESTAMP_FORMAT));
+            statement.setLong(4, id);
             return statement.executeUpdate() > 0;
         } catch (SQLException e) {
             throw new DataAccessException("更新学习计划完成状态失败：" + e.getMessage(), e);
@@ -154,6 +160,8 @@ public final class JdbcStudyPlanRepository implements StudyPlanRepository {
                 row.getString("start_time"),
                 row.getString("end_time"),
                 row.getInt("completed") != 0,
+                row.getString("completed_at") == null ? null
+                        : LocalDateTime.parse(row.getString("completed_at"), Database.TIMESTAMP_FORMAT),
                 LocalDateTime.parse(row.getString("created_at"), Database.TIMESTAMP_FORMAT),
                 LocalDateTime.parse(row.getString("updated_at"), Database.TIMESTAMP_FORMAT)
         );

@@ -1173,6 +1173,123 @@
 .stat-chart .default-color3.chart-line-symbol { -fx-background-color: #5e7e9c, #fffdf8; }
 .stat-chart .default-color4.chart-line-symbol { -fx-background-color: #9b6b8e, #fffdf8; }
 
+.today-plan-chip {
+    -fx-font-size: 10px;
+    -fx-font-weight: 700;
+    -fx-padding: 1px 7px;
+    -fx-background-radius: 999px;
+    -fx-background-color: #ece4d0;
+    -fx-text-fill: #6a604e;
+}
+
+.today-plan-chip.on-time {
+    -fx-background-color: #ddeadb;
+    -fx-text-fill: #2f654c;
+}
+
+.today-plan-chip.late {
+    -fx-background-color: #f8edc9;
+    -fx-text-fill: #806016;
+}
+
+.today-plan-chip.in-progress {
+    -fx-background-color: #dcecec;
+    -fx-text-fill: #286467;
+}
+
+.today-plan-chip.overdue {
+    -fx-background-color: #f9e5de;
+    -fx-text-fill: #9c4b3d;
+}
+
+.today-plan-meta {
+    -fx-font-size: 11px;
+    -fx-text-fill: #786b55;
+}
+
+.today-plan-status {
+    -fx-font-size: 11px;
+    -fx-font-weight: 700;
+    -fx-padding: 2px 8px;
+    -fx-background-radius: 999px;
+}
+
+.today-plan-status.status-on-time {
+    -fx-background-color: #ddeadb;
+    -fx-text-fill: #2f654c;
+}
+
+.today-plan-status.status-late {
+    -fx-background-color: #f8edc9;
+    -fx-text-fill: #806016;
+}
+
+.today-plan-status.status-in-progress {
+    -fx-background-color: #dcecec;
+    -fx-text-fill: #286467;
+}
+
+.today-plan-status.status-overdue {
+    -fx-background-color: #f9e5de;
+    -fx-text-fill: #9c4b3d;
+}
+
+.today-plan-status.status-upcoming,
+.today-plan-status.status-pending {
+    -fx-background-color: #ece4d0;
+    -fx-text-fill: #6a604e;
+}
+
+.today-plan-conflict {
+    -fx-font-size: 10px;
+    -fx-font-weight: 700;
+    -fx-padding: 1px 6px;
+    -fx-background-radius: 999px;
+    -fx-background-color: #f9e5de;
+    -fx-text-fill: #9c4b3d;
+}
+
+.today-plan-row {
+    -fx-padding: 2px 0;
+}
+
+.today-plan-row.completed .today-plan-check {
+    -fx-text-fill: #6d7b65;
+}
+
+.today-plan-scroll,
+.today-plan-scroll > .viewport {
+    -fx-background-color: transparent;
+}
+
+.today-plan-scroll {
+    -fx-padding: 0;
+    -fx-border-color: transparent;
+}
+
+.today-plan-compact-checks {
+    -fx-padding: 1px 0 0 0;
+}
+
+.today-plan-check .box,
+.plan-completed-check .box {
+    -fx-background-color: #fffdf8;
+    -fx-border-color: #bfae8f;
+    -fx-border-radius: 4px;
+    -fx-background-radius: 4px;
+}
+
+.today-plan-check:selected .box,
+.plan-completed-check:selected .box {
+    -fx-background-color: #2f6f73;
+    -fx-border-color: #2f6f73;
+}
+
+.today-plan-check:selected .mark,
+.plan-completed-check:selected .mark {
+    -fx-background-color: #fffdf8;
+}
+
 .history-detail-title {
     -fx-font-size: 16px;
     -fx-font-weight: 700;
@@ -1246,6 +1363,15 @@
 
 .plan-card.completed .plan-title {
     -fx-text-fill: #5b705d;
+}
+
+.plan-conflict-badge {
+    -fx-font-size: 10px;
+    -fx-font-weight: 700;
+    -fx-padding: 1px 6px;
+    -fx-background-radius: 999px;
+    -fx-background-color: #f9e5de;
+    -fx-text-fill: #9c4b3d;
 }
 
 .plan-title {

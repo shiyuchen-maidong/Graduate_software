@@ -63,6 +63,7 @@ public final class PlanController {
             FXCollections.observableArrayList();
     private List<StudyPlan> allPlans = List.of();
     private Map<LocalDate, List<CalendarEvent>> hostEventsByDate = Map.of();
+    private Map<Long, List<StudyPlan>> conflictsByPlan = Map.of();
     private Path observedHostCalendar;
     private long observedModified = -1;
     private long observedSize = -1;
@@ -166,6 +167,7 @@ public final class PlanController {
         plansForDay.setAll(allPlans.stream()
                 .filter(plan -> plan.planDate().equals(selectedDate))
                 .toList());
+        conflictsByPlan = planService.conflictsByPlan(plansForDay);
         List<CalendarEvent> dayEvents = hostEventsByDate.getOrDefault(selectedDate, List.of());
         hostEventsForDay.setAll(dayEvents);
         boolean showHostEvents = !dayEvents.isEmpty();
@@ -439,6 +441,7 @@ public final class PlanController {
         private final Label title = new Label();
         private final Label content = new Label();
         private final CheckBox completedBox = new CheckBox();
+        private final Label conflictLabel = new Label("时间冲突");
 
         private PlanCell() {
             card.getStyleClass().add("plan-card");
@@ -453,9 +456,12 @@ public final class PlanController {
                     togglePlanCompleted(item, completedBox.isSelected());
                 }
             });
+            conflictLabel.getStyleClass().add("plan-conflict-badge");
+            conflictLabel.setVisible(false);
+            conflictLabel.setManaged(false);
             HBox.setHgrow(spacer, Priority.ALWAYS);
             top.setAlignment(Pos.CENTER_LEFT);
-            top.getChildren().addAll(completedBox, subject, spacer, time);
+            top.getChildren().addAll(completedBox, subject, conflictLabel, spacer, time);
             title.getStyleClass().add("plan-title");
             title.setWrapText(true);
             content.getStyleClass().add("plan-content");
@@ -484,6 +490,15 @@ public final class PlanController {
             card.getStyleClass().remove("completed");
             if (item.completed()) {
                 card.getStyleClass().add("completed");
+            }
+            List<StudyPlan> conflicts = conflictsByPlan.getOrDefault(item.id(), List.of());
+            boolean conflictsExist = !conflicts.isEmpty();
+            conflictLabel.setVisible(conflictsExist);
+            conflictLabel.setManaged(conflictsExist);
+            if (conflictsExist) {
+                conflictLabel.setTooltip(new Tooltip("与以下计划时间重叠：" + conflicts.stream()
+                        .map(StudyPlan::title).reduce((left, right) -> left + "、" + right)
+                        .orElse("")));
             }
             boolean hasContent = item.content() != null && !item.content().isBlank();
             content.setText(hasContent ? item.content() : "");
