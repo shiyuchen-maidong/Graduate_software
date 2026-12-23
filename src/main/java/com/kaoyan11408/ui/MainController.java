@@ -2,6 +2,7 @@ package com.kaoyan11408.ui;
 
 import com.kaoyan11408.AppContext;
 import com.kaoyan11408.db.DataAccessException;
+import com.kaoyan11408.service.HolidayService;
 import com.kaoyan11408.viewmodel.QuestionBankViewModel;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
@@ -57,10 +58,12 @@ public final class MainController {
     private Node questionBankView;
     private Node todayView;
     private Node reviewView;
+    private Node historyView;
     private Node planView;
     private Node pomodoroView;
     private TodayController todayController;
     private ReviewController reviewController;
+    private ReviewHistoryController historyController;
     private PlanController planController;
     private PomodoroController pomodoroController;
     private final Tooltip countdownTooltip = new Tooltip();
@@ -88,13 +91,18 @@ public final class MainController {
                 "/fxml/QuestionBankView.fxml",
                 new QuestionBankController(questionBankViewModel, context.questionService())
         );
+        HolidayService holidayService = HolidayService.loadDefault();
         todayController = new TodayController(
-                context.reviewService(), context.questionService(), context.appState(), this::showReview);
+                context.reviewService(), context.questionService(), context.appState(),
+                this::showReviewSession, this::showReviewHistory);
         todayView = loadView("/fxml/TodayView.fxml", todayController);
         reviewController = new ReviewController(
                 context.reviewService(), context.questionService(), context.appState(), this::showToday);
         reviewView = loadView("/fxml/ReviewView.fxml", reviewController);
-        planController = new PlanController(context.studyPlanService());
+        historyController = new ReviewHistoryController(
+                context.reviewService(), context.questionService(), holidayService);
+        historyView = loadView("/fxml/ReviewHistoryView.fxml", historyController);
+        planController = new PlanController(context.studyPlanService(), holidayService);
         planView = loadView("/fxml/PlanView.fxml", planController);
         pomodoroController = new PomodoroController(context.studyLogService());
         pomodoroView = loadView("/fxml/PomodoroView.fxml", pomodoroController);
@@ -194,6 +202,15 @@ public final class MainController {
 
     @FXML
     private void showReview() {
+        showReviewHistory();
+    }
+
+    private void showReviewHistory() {
+        historyController.refresh();
+        setActive(navReviewButton, "复习", historyView);
+    }
+
+    private void showReviewSession() {
         reviewController.refresh();
         setActive(navReviewButton, "复习", reviewView);
     }

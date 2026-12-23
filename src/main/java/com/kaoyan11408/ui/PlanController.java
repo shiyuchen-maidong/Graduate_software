@@ -2,6 +2,7 @@ package com.kaoyan11408.ui;
 
 import com.kaoyan11408.db.DataAccessException;
 import com.kaoyan11408.model.StudyPlan;
+import com.kaoyan11408.service.HolidayService;
 import com.kaoyan11408.service.StudyPlanService;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -12,7 +13,6 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.layout.BorderPane;
-import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -33,6 +33,7 @@ public final class PlanController {
             DateTimeFormatter.ofPattern("yyyy年M月d日 EEEE", Locale.CHINA);
 
     private final StudyPlanService planService;
+    private final HolidayService holidayService;
     private final ObservableList<StudyPlan> plansForDay = FXCollections.observableArrayList();
     private List<StudyPlan> allPlans = List.of();
     private YearMonth month;
@@ -42,6 +43,8 @@ public final class PlanController {
     private BorderPane planRoot;
     @FXML
     private Label monthLabel;
+    @FXML
+    private Label holidayCoverageLabel;
     @FXML
     private GridPane calendarGrid;
     @FXML
@@ -54,18 +57,16 @@ public final class PlanController {
     private Button deletePlanButton;
 
     public PlanController(StudyPlanService planService) {
+        this(planService, HolidayService.loadDefault());
+    }
+
+    public PlanController(StudyPlanService planService, HolidayService holidayService) {
         this.planService = planService;
+        this.holidayService = holidayService;
     }
 
     @FXML
     private void initialize() {
-        for (int i = 0; i < 7; i++) {
-            ColumnConstraints column = new ColumnConstraints();
-            column.setPercentWidth(100.0 / 7.0);
-            column.setHgrow(Priority.ALWAYS);
-            column.setFillWidth(true);
-            calendarGrid.getColumnConstraints().add(column);
-        }
         planList.setItems(plansForDay);
         Label placeholder = new Label("这一天还没有学习计划");
         placeholder.getStyleClass().add("list-placeholder");
@@ -85,49 +86,26 @@ public final class PlanController {
     }
 
     private void rebuildCalendar() {
-        calendarGrid.getChildren().clear();
         monthLabel.setText(month.getYear() + "年" + month.getMonthValue() + "月");
-        String[] weekdays = {"一", "二", "三", "四", "五", "六", "日"};
-        for (int i = 0; i < weekdays.length; i++) {
-            Label label = new Label(weekdays[i]);
-            label.getStyleClass().add("history-weekday");
-            label.setMaxWidth(Double.MAX_VALUE);
-            label.setAlignment(Pos.CENTER);
-            calendarGrid.add(label, i, 0);
-        }
         Map<LocalDate, Integer> counts = new HashMap<>();
         for (StudyPlan plan : allPlans) {
             counts.merge(plan.planDate(), 1, Integer::sum);
         }
-        LocalDate first = month.atDay(1);
-        int offset = first.getDayOfWeek().getValue() - 1;
-        for (int day = 1; day <= month.lengthOfMonth(); day++) {
-            LocalDate date = month.atDay(day);
-            int count = counts.getOrDefault(date, 0);
-            Button button = new Button(count > 0 ? day + "\n" + count + "项" : Integer.toString(day));
-            button.setId("planDay-" + date);
-            button.setMaxWidth(Double.MAX_VALUE);
-            button.setMinHeight(48.0);
-            button.setAlignment(Pos.CENTER);
-            button.getStyleClass().add("calendar-day");
-            if (count > 0) {
-                button.getStyleClass().add("has-plan");
+        Map<LocalDate, MonthCalendarRenderer.Mark> marks = new HashMap<>();
+        for (Map.Entry<LocalDate, Integer> entry : counts.entrySet()) {
+            if (entry.getValue() > 0) {
+                marks.put(entry.getKey(), new MonthCalendarRenderer.Mark(
+                        entry.getValue() + "项", "has-plan",
+                        entry.getValue() + " 项学习计划"));
             }
-            if (date.equals(planService.today())) {
-                button.getStyleClass().add("today");
-            }
-            if (date.equals(selectedDate)) {
-                button.getStyleClass().add("selected");
-            }
-            button.setOnAction(event -> {
-                selectedDate = date;
-                rebuildCalendar();
-                loadSelectedDay();
-            });
-            int index = offset + day - 1;
-            calendarGrid.add(button, index % 7, index / 7 + 1);
-            GridPane.setHgrow(button, Priority.ALWAYS);
         }
+        MonthCalendarRenderer.render(calendarGrid, month, selectedDate, planService.today(),
+                marks, holidayService, "planDay", date -> {
+                    selectedDate = date;
+                    rebuildCalendar();
+                    loadSelectedDay();
+                });
+        holidayCoverageLabel.setText(holidayService.coverageText(month.getYear()));
     }
 
     private void loadSelectedDay() {

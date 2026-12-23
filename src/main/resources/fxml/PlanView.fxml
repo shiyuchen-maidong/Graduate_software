@@ -19,6 +19,7 @@
                     styleClass="history-nav-button"/>
             <Button fx:id="todayButton" onAction="#handleToday" text="今天"
                     styleClass="secondary-button"/>
+            <Label fx:id="holidayCoverageLabel" styleClass="calendar-data-note"/>
             <Region HBox.hgrow="ALWAYS"/>
             <Button fx:id="addPlanButton" onAction="#handleAdd" text="＋ 添加计划"
                     styleClass="primary-button"/>

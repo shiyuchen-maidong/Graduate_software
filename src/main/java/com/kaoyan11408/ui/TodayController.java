@@ -37,6 +37,7 @@ public final class TodayController {
     private final QuestionService questionService;
     private final AppState appState;
     private final Runnable startReview;
+    private final Runnable openHistory;
     private final ObservableList<Question> dueItems = FXCollections.observableArrayList();
     private final ObservableList<ReviewLogDetail> reviewedItems = FXCollections.observableArrayList();
     private ListMode listMode = ListMode.DUE;
@@ -67,11 +68,12 @@ public final class TodayController {
     private ListView<ReviewLogDetail> reviewedList;
 
     public TodayController(ReviewService reviewService, QuestionService questionService,
-                           AppState appState, Runnable startReview) {
+                           AppState appState, Runnable startReview, Runnable openHistory) {
         this.reviewService = reviewService;
         this.questionService = questionService;
         this.appState = appState;
         this.startReview = startReview;
+        this.openHistory = openHistory;
     }
 
     @FXML
@@ -120,11 +122,7 @@ public final class TodayController {
 
     @FXML
     private void handleHistory() {
-        List<String> styles = todayRoot.getScene() == null
-                ? List.of() : List.copyOf(todayRoot.getScene().getStylesheets());
-        javafx.stage.Window owner = todayRoot.getScene() == null
-                ? null : todayRoot.getScene().getWindow();
-        ReviewHistoryDialog.show(owner, reviewService, questionService, styles);
+        openHistory.run();
     }
 
     @FXML

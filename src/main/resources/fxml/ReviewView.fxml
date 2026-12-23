@@ -15,8 +15,6 @@
         <HBox alignment="CENTER_LEFT" spacing="12.0" styleClass="review-topbar">
             <Label fx:id="progressLabel" styleClass="bank-count"/>
             <Region HBox.hgrow="ALWAYS"/>
-            <Button fx:id="historyButton" onAction="#handleHistory" text="复习记录"
-                    styleClass="secondary-button"/>
             <Button fx:id="backButton" onAction="#handleBackToToday" text="返回今日"
                     styleClass="secondary-button"/>
         </HBox>

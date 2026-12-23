@@ -283,14 +283,6 @@ public final class ReviewController {
         backToToday.run();
     }
 
-    @FXML
-    private void handleHistory() {
-        List<String> styles = reviewRoot.getScene() == null
-                ? List.of() : List.copyOf(reviewRoot.getScene().getStylesheets());
-        ReviewHistoryDialog.show(reviewRoot.getScene().getWindow(), reviewService,
-                questionService, styles);
-    }
-
     private void showError(String message) {
         Alert alert = new Alert(Alert.AlertType.ERROR,
                 message == null || message.isBlank() ? "复习保存失败" : message);
