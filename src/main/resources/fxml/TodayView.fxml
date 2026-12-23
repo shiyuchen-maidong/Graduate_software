@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ListView?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+
+<BorderPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+            fx:id="todayRoot" styleClass="page">
+    <top>
+        <VBox spacing="14.0" styleClass="today-header">
+            <HBox alignment="CENTER_LEFT" spacing="12.0">
+                <VBox spacing="3.0">
+                    <Label fx:id="dateLabel" styleClass="today-date"/>
+                </VBox>
+                <Region HBox.hgrow="ALWAYS"/>
+                <Button fx:id="historyButton" onAction="#handleHistory" text="复习记录"
+                        styleClass="secondary-button"/>
+                <Button fx:id="startReviewButton" onAction="#handleStartReview" text="开始复习"
+                        styleClass="primary-button"/>
+            </HBox>
+            <HBox spacing="12.0">
+                <VBox fx:id="dueCard" styleClass="today-stat-card" HBox.hgrow="ALWAYS" maxWidth="Infinity">
+                    <Label fx:id="dueCountLabel" text="0" styleClass="today-stat-number"/>
+                    <Label text="今日待复习" styleClass="today-stat-label"/>
+                </VBox>
+                <VBox fx:id="reviewedCard" styleClass="today-stat-card" HBox.hgrow="ALWAYS" maxWidth="Infinity">
+                    <Label fx:id="reviewedCountLabel" text="0" styleClass="today-stat-number"/>
+                    <Label text="今日已复习" styleClass="today-stat-label"/>
+                </VBox>
+            </HBox>
+        </VBox>
+    </top>
+    <center>
+        <VBox spacing="10.0">
+            <Label fx:id="listTitleLabel" text="待复习错题" styleClass="today-section-title"/>
+            <StackPane VBox.vgrow="ALWAYS">
+                <ListView fx:id="dueList" styleClass="question-list"/>
+                <ListView fx:id="reviewedList" visible="false" managed="false"
+                          styleClass="question-list"/>
+            </StackPane>
+        </VBox>
+    </center>
+</BorderPane>

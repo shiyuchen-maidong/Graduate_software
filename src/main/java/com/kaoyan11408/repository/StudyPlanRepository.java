@@ -1,0 +1,20 @@
+package com.kaoyan11408.repository;
+
+import com.kaoyan11408.model.StudyPlan;
+import com.kaoyan11408.model.StudyPlanDraft;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+
+public interface StudyPlanRepository {
+    List<StudyPlan> findAll();
+
+    Optional<StudyPlan> findById(long id);
+
+    StudyPlan insert(StudyPlanDraft draft, LocalDateTime createdAt);
+
+    boolean update(long id, StudyPlanDraft draft, LocalDateTime updatedAt);
+
+    boolean delete(long id);
+}

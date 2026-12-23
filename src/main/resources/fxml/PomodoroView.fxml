@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.ComboBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
+
+<BorderPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+            fx:id="pomodoroRoot" styleClass="page">
+    <top>
+        <HBox alignment="CENTER_LEFT" spacing="10.0" styleClass="pomodoro-topbar">
+            <Label fx:id="todayFocusLabel" styleClass="bank-count"/>
+            <Region HBox.hgrow="ALWAYS"/>
+        </HBox>
+    </top>
+    <center>
+        <VBox alignment="TOP_CENTER" spacing="14.0" styleClass="pomodoro-content">
+            <HBox alignment="CENTER" spacing="8.0">
+                <Button fx:id="focusModeButton" onAction="#handleFocusMode"
+                        text="专注 25:00" styleClass="pomodoro-mode-button"/>
+                <Button fx:id="shortBreakModeButton" onAction="#handleShortBreakMode"
+                        text="短休息 05:00" styleClass="pomodoro-mode-button"/>
+                <Button fx:id="longBreakModeButton" onAction="#handleLongBreakMode"
+                        text="长休息 15:00" styleClass="pomodoro-mode-button"/>
+            </HBox>
+            <VBox alignment="CENTER" spacing="6.0" maxWidth="560.0"
+                  styleClass="pomodoro-timer-card">
+                <Label fx:id="phaseLabel" text="专注" styleClass="pomodoro-phase"/>
+                <Label fx:id="timeLabel" text="25:00" styleClass="pomodoro-time"/>
+                <Label fx:id="completedLabel" text="本次已完成 0 个专注"
+                       styleClass="pomodoro-count"/>
+                <HBox alignment="CENTER" spacing="12.0">
+                    <Button fx:id="startPauseButton" onAction="#handleStartPause"
+                            text="开始" styleClass="primary-button"/>
+                    <Button fx:id="resetButton" onAction="#handleReset"
+                            text="重置" styleClass="secondary-button"/>
+                </HBox>
+            </VBox>
+            <VBox spacing="9.0" styleClass="pomodoro-task-card" maxWidth="560.0">
+                <Label text="本次专注" styleClass="field-label"/>
+                <HBox spacing="10.0">
+                    <ComboBox fx:id="subjectBox" prefWidth="132.0"/>
+                    <TextField fx:id="taskField" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+                </HBox>
+                <Label fx:id="statusLabel" wrapText="true" styleClass="status-label"/>
+            </VBox>
+        </VBox>
+    </center>
+</BorderPane>

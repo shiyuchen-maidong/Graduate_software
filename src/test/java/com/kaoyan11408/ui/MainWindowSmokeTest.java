@@ -1,0 +1,1256 @@
+package com.kaoyan11408.ui;
+
+import com.kaoyan11408.App;
+import com.kaoyan11408.model.MasteryLevel;
+import com.kaoyan11408.model.Question;
+import com.kaoyan11408.model.StudyPlan;
+import com.kaoyan11408.service.StudyConstants;
+import javafx.application.Platform;
+import javafx.embed.swing.SwingFXUtils;
+import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.Cursor;
+import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.DatePicker;
+import javafx.scene.control.DialogPane;
+import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
+import javafx.scene.control.MenuButton;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.TextArea;
+import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import javafx.scene.image.PixelWriter;
+import javafx.scene.image.WritableImage;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.DataFormat;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.layout.FlowPane;
+import javafx.scene.paint.Color;
+import javafx.stage.Stage;
+import javafx.stage.Modality;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.testfx.api.FxRobot;
+import org.testfx.framework.junit5.ApplicationExtension;
+import org.testfx.framework.junit5.Start;
+import org.testfx.util.WaitForAsyncUtils;
+
+import javax.imageio.ImageIO;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.Statement;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(ApplicationExtension.class)
+class MainWindowSmokeTest {
+    private App app;
+    private Path dbPath;
+
+    @Start
+    void start(Stage stage) throws Exception {
+        dbPath = Files.createTempDirectory("kaoyan-ui-test").resolve("ui-test.db");
+        System.setProperty("kaoyan.db.path", dbPath.toString());
+        app = new App();
+        app.init();
+        app.start(stage);
+    }
+
+    @AfterEach
+    void stop() {
+        if (app != null) {
+            app.stop();
+        }
+        System.clearProperty("kaoyan.db.path");
+    }
+
+    @Test
+    void questionListStartsEmptyAndAddsThroughPopupDialog(FxRobot robot) throws Exception {
+        assertThat(questionList(robot).getItems()).isEmpty();
+        assertThat(((Label) robot.lookup("#questionCountLabel").query()).getText())
+                .contains("共 0 道错题");
+        assertThat(robot.lookup("#subjectBox").queryAll()).isEmpty();
+        assertThat(robot.lookup("#searchField").queryAs(TextField.class).getPromptText())
+                .isEqualTo("搜索");
+
+        openAddDialog(robot);
+        assertThat(robot.lookup("#subjectBox").queryAll()).hasSize(1);
+        saveNodeSnapshot(robot.lookup(".editor-root").query(), "phase1-add-dialog.png");
+        fillMathQuestion(robot, 0, "极限", "First question", "Wrong expansion",
+                "Remember the type", MasteryLevel.STILL_WRONG);
+        saveDialog(robot);
+
+        assertThat(robot.lookup("#subjectBox").queryAll()).isEmpty();
+        Question saved = onlyRow(robot);
+        assertThat(saved.questionSummary()).isEqualTo("First question");
+        assertThat(saved.chapter()).isEqualTo(StudyConstants.MATH_CHAPTERS.get(0));
+        assertThat(saved.topic()).isEqualTo("极限");
+        assertThat(saved.errorReason()).isEqualTo("Wrong expansion");
+        assertThat(saved.personalNote()).isEqualTo("Remember the type");
+        assertThat(saved.masteryLevel()).isEqualTo(MasteryLevel.STILL_WRONG);
+        assertThat(((Label) robot.lookup("#questionCountLabel").query()).getText())
+                .isEqualTo("共 1 道错题");
+        assertThat(robot.lookup(".question-card-title").queryAllAs(Label.class))
+                .extracting(Label::getText).contains("First question");
+        assertThat(robot.lookup(".badge").queryAllAs(Label.class))
+                .extracting(Label::getText).contains("数学", "仍不会");
+    }
+
+    @Test
+    void onlySubjectIsRequiredAndBlankQuestionCanBeSaved(FxRobot robot) throws Exception {
+        openAddDialog(robot);
+        saveDialog(robot);
+        Question saved = onlyRow(robot);
+        assertThat(saved.subject()).isEqualTo("数学");
+        assertThat(saved.chapter()).isEmpty();
+        assertThat(saved.topic()).isEmpty();
+        assertThat(saved.questionSummary()).isEmpty();
+        assertThat(saved.errorReason()).isEmpty();
+        assertThat(saved.personalNote()).isEmpty();
+        assertThat(saved.masteryLevel()).isEqualTo(MasteryLevel.STILL_WRONG);
+        assertThat(robot.lookup("#subjectBox").queryAll()).isEmpty();
+        assertThat(robot.lookup(".question-card-title").queryAllAs(Label.class))
+                .extracting(Label::getText).containsOnly("");
+    }
+
+    @Test
+    void missingSubjectIsTheOnlyValidationError(FxRobot robot) throws Exception {
+        openAddDialog(robot);
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        ComboBox<String> subjectBox = (ComboBox) robot.lookup("#subjectBox").queryComboBox();
+        robot.interact(() -> subjectBox.setValue(null));
+        WaitForAsyncUtils.waitForFxEvents();
+        Button saveButton = robot.lookup("#saveButton").queryButton();
+        robot.interact(saveButton::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+
+        Label status = robot.lookup("#editorStatusLabel").queryAs(Label.class);
+        assertThat(status.getText()).contains("请先修正");
+        assertThat(robot.lookup("#saveButton").queryAll()).hasSize(1);
+        cancelDialog(robot);
+        assertThat(questionList(robot).getItems()).isEmpty();
+    }
+
+    @Test
+    void subject408TogglesSubsubjectAndChapterInputsInsideDialog(FxRobot robot) throws Exception {
+        openAddDialog(robot);
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        ComboBox<String> subject = (ComboBox) robot.lookup("#subjectBox").queryComboBox();
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        ComboBox<String> subsubject = (ComboBox) robot.lookup("#subsubjectBox").queryComboBox();
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        ComboBox<String> chapterBox = (ComboBox) robot.lookup("#chapterBox").queryComboBox();
+        TextField chapterField = robot.lookup("#chapterField").queryAs(TextField.class);
+        assertThat(subject.getValue()).isEqualTo("数学");
+        assertThat(subsubject.isDisabled()).isTrue();
+        assertThat(chapterBox.isVisible()).isTrue();
+        assertThat(chapterField.isVisible()).isFalse();
+
+        robot.interact(() -> subject.setValue("408"));
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(subsubject.isDisabled()).isFalse();
+        assertThat(chapterBox.isVisible()).isTrue();
+        assertThat(chapterBox.isDisabled()).isTrue();
+        assertThat(chapterField.isVisible()).isFalse();
+        robot.interact(() -> subsubject.setValue("操作系统"));
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(subsubject.getValue()).isEqualTo("操作系统");
+        assertThat(chapterBox.isDisabled()).isFalse();
+        assertThat(chapterBox.getItems()).containsExactlyElementsOf(
+                StudyConstants.CS408_CHAPTERS.get("操作系统"));
+        robot.interact(() -> chapterBox.setValue("进程与线程"));
+        assertThat(chapterBox.getValue()).isEqualTo("进程与线程");
+
+        robot.interact(() -> subsubject.setValue("计算机网络"));
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(chapterBox.getItems()).containsExactlyElementsOf(
+                StudyConstants.CS408_CHAPTERS.get("计算机网络"));
+        assertThat(chapterBox.getValue()).isNull();
+
+        robot.interact(() -> subject.setValue("英语"));
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(subsubject.isDisabled()).isTrue();
+        assertThat(subsubject.getValue()).isNull();
+        assertThat(chapterBox.isVisible()).isFalse();
+        assertThat(chapterField.isVisible()).isTrue();
+        cancelDialog(robot);
+    }
+
+    @Test
+    void mathSymbolMenuInsertsAtCaretInEditorDialog(FxRobot robot) throws Exception {
+        openAddDialog(robot);
+        TextArea initialSummary = robot.lookup("#summaryArea").queryAs(TextArea.class);
+        robot.interact(() -> {
+            initialSummary.requestFocus();
+            initialSummary.setText("x ");
+            initialSummary.positionCaret(2);
+        });
+        WaitForAsyncUtils.waitForFxEvents();
+        openSymbolMenu(robot);
+        assertThat(robot.lookup(".symbol-button").queryAllAs(Button.class))
+                .extracting(Button::getText)
+                .contains("sin", "cos", "tan", "arcsin", "∫_{a}^{b}", "∫ 上下限",
+                        "lim_{x→0}", "P(A|B)", "A^T", "χ²", "≤", "λ");
+        saveNodeSnapshot(robot.lookup(".symbol-scroll").query(), "phase1-symbol-menu.png");
+        Button sigma = robot.lookup(".symbol-button").queryAllAs(Button.class).stream()
+                .filter(button -> "∑".equals(button.getText()))
+                .findFirst().orElseThrow();
+        robot.interact(sigma::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+
+        TextArea summary = robot.lookup("#summaryArea").queryAs(TextArea.class);
+        assertThat(summary.getText()).isEqualTo("x ∑");
+
+        openSymbolMenu(robot);
+        Button sine = robot.lookup(".symbol-button").queryAllAs(Button.class).stream()
+                .filter(button -> "sin".equals(button.getText()))
+                .findFirst().orElseThrow();
+        robot.interact(sine::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(summary.getText()).isEqualTo("x ∑sin()");
+        assertThat(summary.getCaretPosition()).isEqualTo(7);
+
+        robot.interact(() -> {
+            summary.setText("定积分：");
+            summary.positionCaret(summary.getLength());
+        });
+        WaitForAsyncUtils.waitForFxEvents();
+        openSymbolMenu(robot);
+        Button definiteIntegral = robot.lookup(".symbol-button").queryAllAs(Button.class).stream()
+                .filter(button -> "∫_{a}^{b}".equals(button.getText()))
+                .findFirst().orElseThrow();
+        robot.interact(definiteIntegral::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(summary.getText()).isEqualTo("定积分：∫_{a}^{b} f(x) dx");
+        assertThat(summary.getSelectedText()).isEqualTo("a");
+        cancelDialog(robot);
+    }
+
+    @Test
+    void editDialogLoadsQuestionAndChangingMasteryReschedules(FxRobot robot) throws Exception {
+        openAddDialog(robot);
+        fillMathQuestion(robot, 0, "极限", "Original summary", "Original reason",
+                "Original note", MasteryLevel.STILL_WRONG);
+        saveDialog(robot);
+        Question before = onlyRow(robot);
+
+        selectFirstRow(robot);
+        WaitForAsyncUtils.waitFor(2, TimeUnit.SECONDS,
+                () -> !robot.lookup("#editButton").queryButton().isDisabled());
+        Button edit = robot.lookup("#editButton").queryButton();
+        Platform.runLater(edit::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> !robot.lookup("#subjectBox").queryAll().isEmpty());
+        assertChildWindowsAreIndependent(robot);
+
+        TextArea summary = robot.lookup("#summaryArea").queryAs(TextArea.class);
+        assertThat(summary.getText()).isEqualTo("Original summary");
+        assertThat(robot.lookup("#saveButton").queryButton().getText()).isEqualTo("保存修改");
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        ComboBox<MasteryLevel> levelBox = (ComboBox) robot.lookup("#levelBox").queryComboBox();
+        assertThat(levelBox.isDisabled()).isFalse();
+        robot.interact(() -> {
+            summary.setText("Edited summary");
+            levelBox.setValue(MasteryLevel.BARELY);
+        });
+        WaitForAsyncUtils.waitForFxEvents();
+        saveDialog(robot);
+
+        Question after = onlyRow(robot);
+        assertThat(after.questionSummary()).isEqualTo("Edited summary");
+        assertThat(after.masteryLevel()).isEqualTo(MasteryLevel.BARELY);
+        assertThat(after.proficiencyStep()).isZero();
+        assertThat(after.createdAt()).isEqualTo(before.createdAt());
+        assertThat(after.nextReviewAt()).isEqualTo(LocalDate.now().plusDays(3));
+        assertThat(robot.lookup(".question-card-title").queryAllAs(Label.class))
+                .extracting(Label::getText).contains("Edited summary");
+        assertThat(robot.lookup(".badge").queryAllAs(Label.class))
+                .extracting(Label::getText).contains("勉强掌握");
+    }
+
+    @Test
+    void batchSelectCanSetMasteryAndDeleteSelectedQuestions(FxRobot robot) throws Exception {
+        openAddDialog(robot);
+        fillMathQuestion(robot, 0, "极限", "Batch question one", "原因", "",
+                MasteryLevel.STILL_WRONG);
+        saveDialog(robot);
+        openAddDialog(robot);
+        fillMathQuestion(robot, 1, "数列", "Batch question two", "原因", "",
+                MasteryLevel.STILL_WRONG);
+        saveDialog(robot);
+        assertThat(questionList(robot).getItems()).hasSize(2);
+        assertThat(robot.lookup("#selectedCountLabel").queryAs(Label.class).getText())
+                .isEqualTo("已选 0 题");
+        assertThat(robot.lookup("#batchMasteryButton").queryAs(MenuButton.class).isDisabled()).isTrue();
+        assertThat(robot.lookup("#batchBar").query().isVisible()).isFalse();
+        assertThat(robot.lookup("#batchModeButton").queryAs(ToggleButton.class).getText())
+                .isEqualTo("批量操作");
+        assertThat(robot.lookup(".batch-check").queryAllAs(CheckBox.class).stream()
+                .filter(Node::isVisible).count()).isZero();
+        ToggleButton batchMode = robot.lookup("#batchModeButton").queryAs(ToggleButton.class);
+        robot.interact(batchMode::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#batchBar").query().isVisible()).isTrue();
+        assertThat(batchMode.getText()).isEqualTo("退出批量");
+
+        WaitForAsyncUtils.waitFor(2, TimeUnit.SECONDS,
+                () -> robot.lookup(".batch-check").queryAllAs(CheckBox.class).stream()
+                        .filter(Node::isVisible).count() == 2);
+        List<CheckBox> checks = robot.lookup(".batch-check").queryAllAs(CheckBox.class).stream()
+                .filter(Node::isVisible).toList();
+        robot.interact(checks.get(0)::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#selectedCountLabel").queryAs(Label.class).getText())
+                .isEqualTo("已选 1 题");
+        CheckBox selectAll = robot.lookup("#selectAllBox").queryAs(CheckBox.class);
+        assertThat(selectAll.isIndeterminate()).isTrue();
+        assertThat(checks.get(1).isSelected()).isFalse();
+        assertThat(robot.lookup("#batchMasteryButton").queryAs(MenuButton.class).isDisabled()).isFalse();
+        assertThat(robot.lookup("#deleteButton").queryButton().isDisabled()).isFalse();
+
+        robot.interact(checks.get(1)::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(selectAll.isIndeterminate()).isFalse();
+        assertThat(selectAll.isSelected()).isTrue();
+        assertThat(robot.lookup("#selectedCountLabel").queryAs(Label.class).getText())
+                .isEqualTo("已选 2 题");
+        saveNodeSnapshot(robot.lookup("#root").query(), "phase1-batch-mode.png");
+
+        robot.interact(selectAll::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#selectedCountLabel").queryAs(Label.class).getText())
+                .isEqualTo("已选 0 题");
+        robot.interact(selectAll::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#selectedCountLabel").queryAs(Label.class).getText())
+                .isEqualTo("已选 2 题");
+
+        MenuButton masteryMenu = robot.lookup("#batchMasteryButton").queryAs(MenuButton.class);
+        MenuItem skilledItem = masteryMenu.getItems().stream()
+                .filter(item -> "熟练".equals(item.getText()))
+                .findFirst().orElseThrow();
+        robot.interact(skilledItem::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(questionList(robot).getItems()).extracting(Question::masteryLevel)
+                .containsOnly(MasteryLevel.SKILLED);
+        String nextDate = LocalDate.now().plusDays(7).toString();
+        assertThat(questionList(robot).getItems()).allSatisfy(question -> {
+            assertThat(question.proficiencyStep()).isEqualTo(1);
+            assertThat(question.nextReviewAt().toString()).isEqualTo(nextDate);
+        });
+        assertThat(robot.lookup("#selectedCountLabel").queryAs(Label.class).getText())
+                .isEqualTo("已选 0 题");
+        assertThat(masteryMenu.isDisabled()).isTrue();
+        assertThat(robot.lookup("#batchBar").query().isVisible()).isFalse();
+        assertThat(batchMode.getText()).isEqualTo("批量操作");
+
+        robot.interact(batchMode::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#batchBar").query().isVisible()).isTrue();
+        robot.interact(selectAll::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#selectedCountLabel").queryAs(Label.class).getText())
+                .isEqualTo("已选 2 题");
+        assertThat(robot.lookup("#deleteButton").queryButton().isDisabled()).isFalse();
+        Button delete = robot.lookup("#deleteButton").queryButton();
+        Platform.runLater(delete::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> !robot.lookup(".dialog-pane").queryAll().isEmpty());
+        DialogPane pane = robot.lookup(".dialog-pane").queryAs(DialogPane.class);
+        assertThat(pane).isNotNull();
+        WaitForAsyncUtils.waitFor(2, TimeUnit.SECONDS,
+                () -> !robot.lookup(".confirm-title").queryAllAs(Label.class).isEmpty());
+        assertThat(robot.lookup(".confirm-title").queryAs(Label.class).getText())
+                .isEqualTo("删除选中的 2 道错题？");
+        WaitForAsyncUtils.waitFor(2, TimeUnit.SECONDS,
+                () -> !robot.lookup("#confirmDeleteButton").queryAll().isEmpty());
+        Button confirm = robot.lookup("#confirmDeleteButton").queryButton();
+        robot.interact(confirm::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> robot.lookup(".dialog-pane").queryAll().isEmpty());
+        WaitForAsyncUtils.waitForFxEvents();
+
+        assertThat(questionList(robot).getItems()).isEmpty();
+        assertThat(((Label) robot.lookup("#questionCountLabel").query()).getText())
+                .isEqualTo("共 0 道错题");
+        assertThat(robot.lookup("#selectedCountLabel").queryAs(Label.class).getText())
+                .isEqualTo("已选 0 题");
+        assertThat(scalar("SELECT COUNT(*) FROM questions")).isZero();
+    }
+
+    @Test
+    void deleteSelectedCardRequiresConfirmation(FxRobot robot) throws Exception {
+        openAddDialog(robot);
+        fillMathQuestion(robot, 0, "Limits", "To be deleted", "Test reason", "", MasteryLevel.STILL_WRONG);
+        saveDialog(robot);
+        assertThat(onlyRow(robot).questionSummary()).isEqualTo("To be deleted");
+
+        selectFirstRow(robot);
+        WaitForAsyncUtils.waitFor(2, TimeUnit.SECONDS,
+                () -> !robot.lookup("#deleteButton").queryButton().isDisabled());
+        Button deleteButton = robot.lookup("#deleteButton").queryButton();
+        Platform.runLater(deleteButton::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> !robot.lookup(".dialog-pane").queryAll().isEmpty());
+        DialogPane pane = robot.lookup(".dialog-pane").queryAs(DialogPane.class);
+        assertChildWindowsAreIndependent(robot);
+        WaitForAsyncUtils.waitFor(2, TimeUnit.SECONDS,
+                () -> !robot.lookup(".confirm-title").queryAllAs(Label.class).isEmpty());
+        assertThat(robot.lookup(".confirm-title").queryAs(Label.class).getText())
+                .isEqualTo("删除这道错题？");
+        assertThat(robot.lookup(".confirm-detail").queryAs(Label.class).getText())
+                .contains("图片").contains("答案").contains("无法恢复");
+        saveNodeSnapshot(robot.lookup(".dialog-pane").query(), "phase1-delete-confirm.png");
+        WaitForAsyncUtils.waitFor(2, TimeUnit.SECONDS,
+                () -> !robot.lookup("#confirmDeleteButton").queryAll().isEmpty());
+        Button confirm = robot.lookup("#confirmDeleteButton").queryButton();
+        robot.interact(confirm::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        WaitForAsyncUtils.waitFor(2, TimeUnit.SECONDS,
+                () -> robot.lookup(".dialog-pane").queryAll().isEmpty());
+
+        assertThat(questionList(robot).getItems()).isEmpty();
+        assertThat(scalar("SELECT COUNT(*) FROM questions")).isZero();
+        assertThat(robot.lookup("#formStatusLabel").queryAll()).isEmpty();
+    }
+
+    @Test
+    void questionImageThumbnailOpensDetailAndZoomableViewer(FxRobot robot) throws Exception {
+        openAddDialog(robot);
+        WritableImage clipboardImage = testImage(640, 480);
+        AtomicReference<String> originalText = rememberClipboardAndSetImage(robot, clipboardImage);
+        try {
+            Thread.sleep(250);
+            WaitForAsyncUtils.waitForFxEvents();
+            Button paste = robot.lookup("#pasteImageButton").queryButton();
+            robot.interact(paste::fire);
+            WaitForAsyncUtils.waitForFxEvents();
+            WritableImage secondImage = testImage(360, 260);
+            robot.interact(() -> Clipboard.getSystemClipboard()
+                    .setContent(Map.of(DataFormat.IMAGE, secondImage)));
+            Thread.sleep(250);
+            WaitForAsyncUtils.waitForFxEvents();
+            Button pasteSecond = robot.lookup("#pasteImageButton").queryButton();
+            robot.interact(pasteSecond::fire);
+            WaitForAsyncUtils.waitForFxEvents();
+            selectMathChapter(robot, 8);
+            setText(robot, "#topicField", "Integral");
+            setText(robot, "#summaryArea", "View image question");
+            setText(robot, "#reasonArea", "Need to see the figure");
+            saveDialog(robot);
+            assertThat(onlyRow(robot).questionSummary()).isEqualTo("View image question");
+
+            WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                    () -> !robot.lookup(".question-card-thumb").queryAllAs(ImageView.class).isEmpty());
+            ImageView thumbnail = robot.lookup(".question-card-thumb")
+                    .queryAllAs(ImageView.class).stream().findFirst().orElseThrow();
+            assertThat(thumbnail.getImage()).isNotNull();
+            assertThat(thumbnail.getImage().getWidth()).isEqualTo(640.0);
+            saveNodeSnapshot(robot.lookup("#root").query(), "phase1-image-thumbnail.png");
+
+            selectFirstRow(robot);
+            WaitForAsyncUtils.waitFor(2, TimeUnit.SECONDS,
+                    () -> !robot.lookup("#viewButton").queryButton().isDisabled());
+            Button view = robot.lookup("#viewButton").queryButton();
+            Platform.runLater(view::fire);
+            WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                    () -> !robot.lookup(".detail-image").queryAllAs(ImageView.class).isEmpty());
+            assertChildWindowsAreIndependent(robot);
+            assertThat(robot.lookup(".detail-image").queryAllAs(ImageView.class)).hasSize(2);
+            ImageView detailImage = robot.lookup(".detail-image")
+                    .queryAllAs(ImageView.class).stream().findFirst().orElseThrow();
+            assertThat(detailImage.getImage()).isNotNull();
+            assertThat(detailImage.getImage().getWidth()).isEqualTo(640.0);
+            assertThat(robot.lookup(".detail-title").queryAs(Label.class).getText())
+                    .isEqualTo(StudyConstants.MATH_CHAPTERS.get(8));
+            assertThat(robot.lookup(".detail-topic").queryAs(Label.class).getText())
+                    .isEqualTo("Integral");
+            assertThat(javafx.stage.Window.getWindows().stream()
+                    .filter(window -> window.isShowing())
+                    .filter(window -> window instanceof Stage)
+                    .map(window -> ((Stage) window).getTitle()))
+                    .contains(StudyConstants.MATH_CHAPTERS.get(8) + " · Integral");
+            assertThat(robot.lookup(".detail-summary").queryAs(Label.class).getText())
+                    .isEqualTo("View image question");
+            assertThat(robot.lookup(".detail-card-title").queryAllAs(Label.class))
+                    .extracting(Label::getText)
+                    .contains("题目图片", "答案")
+                    .allMatch(text -> !text.contains("张") && !text.contains("点击放大"));
+            saveNodeSnapshot(robot.lookup(".detail-window").query(), "phase1-question-detail.png");
+
+            robot.interact(() -> detailImage.getOnMouseClicked().handle(null));
+            WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                    () -> !robot.lookup(".viewer-root").queryAll().isEmpty());
+            assertChildWindowsAreIndependent(robot);
+            assertThat(robot.lookup(".viewer-image").queryAllAs(ImageView.class))
+                    .hasSize(2);
+            assertThat(robot.lookup(".viewer-image").queryAllAs(ImageView.class).stream()
+                    .filter(Node::isVisible).count()).isEqualTo(1);
+            assertThat(robot.lookup("#imageIndexLabel").queryAs(Label.class).getText())
+                    .isEqualTo("1 / 2");
+            assertThat(robot.lookup("#viewModeButton").queryButton().getText())
+                    .isEqualTo("并排查看全部");
+            Thread.sleep(300);
+            WaitForAsyncUtils.waitForFxEvents();
+            Label zoom = robot.lookup("#zoomLabel").queryAs(Label.class);
+            int before = parsePercent(zoom.getText());
+            Button zoomIn = robot.lookup("#zoomInButton").queryButton();
+            robot.interact(zoomIn::fire);
+            WaitForAsyncUtils.waitForFxEvents();
+            int after = parsePercent(zoom.getText());
+            assertThat(after).isGreaterThan(before);
+            Button actual = robot.lookup("#actualButton").queryButton();
+            robot.interact(actual::fire);
+            WaitForAsyncUtils.waitForFxEvents();
+            assertThat(zoom.getText()).isEqualTo("100%");
+
+            Button next = robot.lookup("#nextImageButton").queryButton();
+            robot.interact(next::fire);
+            WaitForAsyncUtils.waitForFxEvents();
+            Thread.sleep(300);
+            WaitForAsyncUtils.waitForFxEvents();
+            assertThat(robot.lookup("#imageIndexLabel").queryAs(Label.class).getText())
+                    .isEqualTo("2 / 2");
+            assertThat(robot.lookup(".viewer-image").queryAllAs(ImageView.class).stream()
+                    .filter(Node::isVisible).map(image -> image.getImage().getWidth()).toList())
+                    .containsExactly(360.0);
+
+            Button mode = robot.lookup("#viewModeButton").queryButton();
+            robot.interact(mode::fire);
+            WaitForAsyncUtils.waitForFxEvents();
+            Thread.sleep(300);
+            WaitForAsyncUtils.waitForFxEvents();
+            assertThat(robot.lookup("#viewModeButton").queryButton().getText())
+                    .isEqualTo("单张查看");
+            assertThat(robot.lookup(".viewer-image").queryAllAs(ImageView.class).stream()
+                    .filter(Node::isVisible).count()).isEqualTo(2);
+            assertThat(robot.lookup(".viewer-image").queryAllAs(ImageView.class).stream()
+                    .filter(Node::isVisible).map(ImageView::getCursor).toList())
+                    .containsOnly(Cursor.MOVE);
+            Button actualAgain = robot.lookup("#actualButton").queryButton();
+            robot.interact(actualAgain::fire);
+            WaitForAsyncUtils.waitForFxEvents();
+            saveNodeSnapshot(robot.lookup(".viewer-root").query(), "phase1-image-viewer.png");
+
+            List<ImageView> sideBySideImages = robot.lookup(".viewer-image")
+                    .queryAllAs(ImageView.class).stream().filter(Node::isVisible).toList();
+            ImageView movable = sideBySideImages.getFirst();
+            double originalX = movable.getTranslateX();
+            double originalY = movable.getTranslateY();
+            MouseEvent press = mock(MouseEvent.class);
+            when(press.getButton()).thenReturn(MouseButton.PRIMARY);
+            when(press.getSceneX()).thenReturn(100.0);
+            when(press.getSceneY()).thenReturn(100.0);
+            MouseEvent drag = mock(MouseEvent.class);
+            when(drag.getSceneX()).thenReturn(180.0);
+            when(drag.getSceneY()).thenReturn(145.0);
+            MouseEvent release = mock(MouseEvent.class);
+            robot.interact(() -> {
+                movable.getOnMousePressed().handle(press);
+                movable.getOnMouseDragged().handle(drag);
+                movable.getOnMouseReleased().handle(release);
+            });
+            WaitForAsyncUtils.waitForFxEvents();
+            assertThat(movable.getTranslateX()).isEqualTo(originalX + 80.0);
+            assertThat(movable.getTranslateY()).isEqualTo(originalY + 45.0);
+            assertThat(sideBySideImages.get(1).getTranslateX()).isZero();
+            assertThat(sideBySideImages.get(1).getTranslateY()).isZero();
+            saveNodeSnapshot(robot.lookup(".viewer-root").query(), "phase1-image-viewer-dragged.png");
+
+            robot.interact(mode::fire);
+            WaitForAsyncUtils.waitForFxEvents();
+            assertThat(robot.lookup(".viewer-image").queryAllAs(ImageView.class).stream()
+                    .filter(Node::isVisible).count()).isEqualTo(1);
+            assertThat(robot.lookup(".viewer-image").queryAllAs(ImageView.class).stream()
+                    .filter(Node::isVisible).map(ImageView::getCursor).toList())
+                    .containsOnly(Cursor.DEFAULT);
+            assertThat(robot.lookup("#imageIndexLabel").queryAs(Label.class).getText())
+                    .isEqualTo("2 / 2");
+
+            Button viewerClose = robot.lookup("#viewerCloseButton").queryButton();
+            robot.interact(viewerClose::fire);
+            WaitForAsyncUtils.waitFor(2, TimeUnit.SECONDS,
+                    () -> robot.lookup(".viewer-root").queryAll().isEmpty());
+            closeDetail(robot);
+        } finally {
+            restoreClipboard(robot, originalText);
+        }
+    }
+
+    @Test
+    void answerCanBeAddedSeparatelyWithTextAndImageAndIsNotShownInList(FxRobot robot) throws Exception {
+        openAddDialog(robot);
+        fillMathQuestion(robot, 0, "Limits", "Question needing answer", "Reason", "",
+                MasteryLevel.STILL_WRONG);
+        saveDialog(robot);
+        assertThat(scalar("SELECT COUNT(*) FROM question_images")).isZero();
+
+        selectFirstRow(robot);
+        WaitForAsyncUtils.waitFor(2, TimeUnit.SECONDS,
+                () -> !robot.lookup("#viewButton").queryButton().isDisabled());
+        Button view = robot.lookup("#viewButton").queryButton();
+        Platform.runLater(view::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> !robot.lookup(".detail-window").queryAll().isEmpty());
+        Button addAnswer = robot.lookup("#answerEditButton").queryButton();
+        assertThat(addAnswer.getText()).isEqualTo("添加答案");
+        assertThat(robot.lookup(".detail-empty").queryAs(Label.class).getText()).contains("尚未添加答案");
+
+        WritableImage answerImage = testImage(520, 320);
+        AtomicReference<String> originalText = rememberClipboardAndSetImage(robot, answerImage);
+        try {
+            Platform.runLater(addAnswer::fire);
+            WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                    () -> !robot.lookup("#answerArea").queryAll().isEmpty());
+            assertChildWindowsAreIndependent(robot);
+            setText(robot, "#answerArea", "This is the saved answer");
+            Thread.sleep(250);
+            WaitForAsyncUtils.waitForFxEvents();
+            Button paste = robot.lookup("#answerPasteImageButton").queryButton();
+            robot.interact(paste::fire);
+            WaitForAsyncUtils.waitForFxEvents();
+            assertThat(robot.lookup("#answerAttachmentsPane").queryAs(FlowPane.class)
+                    .getChildren()).hasSize(1);
+            Button saveAnswer = robot.lookup("#answerSaveButton").queryButton();
+            robot.interact(saveAnswer::fire);
+            WaitForAsyncUtils.waitFor(4, TimeUnit.SECONDS,
+                    () -> !robot.lookup(".detail-answer-text").queryAll().isEmpty());
+
+            assertThat(robot.lookup(".detail-answer-text").queryAs(Label.class).getText())
+                    .isEqualTo("This is the saved answer");
+            assertThat(robot.lookup("#answerEditButton").queryButton().getText()).isEqualTo("编辑答案");
+            assertThat(robot.lookup(".detail-section-label").queryAllAs(Label.class))
+                    .extracting(Label::getText).contains("答案图片");
+            ImageView detailImage = robot.lookup(".detail-image")
+                    .queryAllAs(ImageView.class).stream().findFirst().orElseThrow();
+            assertThat(detailImage.getImage().getWidth()).isEqualTo(520.0);
+            assertThat(scalar("SELECT COUNT(*) FROM question_images")).isZero();
+            assertThat(scalar("SELECT COUNT(*) FROM answer_images")).isEqualTo(1);
+            assertThat(scalar("SELECT length(answer_text) FROM questions WHERE id=1"))
+                    .isEqualTo("This is the saved answer".length());
+            saveNodeSnapshot(robot.lookup(".detail-window").query(), "phase1-answer-detail.png");
+            closeDetail(robot);
+
+            assertThat(robot.lookup(".question-card-thumb-box").queryAll().stream()
+                    .anyMatch(Node::isVisible)).isFalse();
+            assertThat(onlyRow(robot).questionSummary()).isEqualTo("Question needing answer");
+        } finally {
+            restoreClipboard(robot, originalText);
+        }
+    }
+
+    @Test
+    void countdownCanBeSetFromHeaderDialog(FxRobot robot) throws Exception {
+        Button countdown = robot.lookup("#countdownButton").queryButton();
+        assertThat(countdown.getText()).isEqualTo("设置考试日期");
+        LocalDate target = LocalDate.now().plusDays(100);
+        setExamDateViaDialog(robot, target);
+        assertThat(countdown.getText()).isEqualTo("距考研 100 天");
+    }
+
+    @Test
+    void captureDarkCardListForVisualReview(FxRobot robot) throws Exception {
+        openAddDialog(robot);
+        fillMathQuestion(robot, 0, "函数极限", "函数极限与连续：等价无穷小替换条件", "忽略展开阶数",
+                "先判断极限类型", MasteryLevel.STILL_WRONG);
+        saveDialog(robot);
+
+        openAddDialog(robot);
+        fillMathQuestion(robot, 8, "变上限积分", "变上限积分函数求导：被积函数含参时先换元", "漏乘上限导数",
+                "先换元再求导", MasteryLevel.BARELY);
+        saveDialog(robot);
+
+        openAddDialog(robot);
+        fillMathQuestion(robot, 12, "多元微分", "多元函数可微、偏导连续之间的关系判断", "概念混淆",
+                "画关系图记忆", MasteryLevel.SKILLED);
+        saveDialog(robot);
+
+        assertThat(questionList(robot).getItems()).hasSize(3);
+        assertThat(((Label) robot.lookup("#questionCountLabel").query()).getText())
+                .isEqualTo("共 3 道错题");
+        saveNodeSnapshot(robot.lookup("#root").query(), "phase1-main-window.png");
+    }
+
+    @Test
+    void todayAndReviewHaveEmptyStatesWhenNothingIsDue(FxRobot robot) throws Exception {
+        Button todayButton = robot.lookup("#navTodayButton").queryButton();
+        robot.interact(todayButton::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+
+        assertThat(robot.lookup("#dateLabel").queryAs(Label.class).getText())
+                .contains(String.valueOf(LocalDate.now().getYear()));
+        assertThat(robot.lookup("#dueCountLabel").queryAs(Label.class).getText()).isEqualTo("0");
+        assertThat(robot.lookup("#reviewedCountLabel").queryAs(Label.class).getText()).isEqualTo("0");
+        assertThat(robot.lookup("#todayHintLabel").queryAll()).isEmpty();
+        assertThat(robot.lookup("#startReviewButton").queryButton().isDisabled()).isTrue();
+        saveNodeSnapshot(robot.lookup("#root").query(), "phase2-today-empty.png");
+
+        Button reviewButton = robot.lookup("#navReviewButton").queryButton();
+        robot.interact(reviewButton::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+
+        assertThat(robot.lookup("#finishedPane").query().isVisible()).isTrue();
+        assertThat(robot.lookup("#finishedTitle").queryAs(Label.class).getText())
+                .isEqualTo("今天没有需要复习的错题");
+        assertThat(robot.lookup("#progressLabel").queryAs(Label.class).getText()).isEmpty();
+    }
+
+    @Test
+    void planCalendarCanAddEditAndDeleteDailyPlans(FxRobot robot) throws Exception {
+        Button planNav = robot.lookup("#navPlanButton").queryButton();
+        robot.interact(planNav::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        LocalDate today = LocalDate.now();
+        YearMonth currentMonth = YearMonth.from(today);
+        assertThat(robot.lookup("#monthLabel").queryAs(Label.class).getText())
+                .isEqualTo(currentMonth.getYear() + "年" + currentMonth.getMonthValue() + "月");
+        assertThat(planList(robot).getItems()).isEmpty();
+        assertThat(robot.lookup("#selectedDateLabel").queryAs(Label.class).getText())
+                .contains("0 项计划");
+
+        Button addPlan = robot.lookup("#addPlanButton").queryButton();
+        Platform.runLater(addPlan::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> !robot.lookup("#planTitleField").queryAll().isEmpty());
+        assertThat(robot.lookup("#planTitleField").queryAs(TextField.class).getPromptText())
+                .isNullOrEmpty();
+        assertThat(robot.lookup("#planContentArea").queryAs(TextArea.class).getPromptText())
+                .isNullOrEmpty();
+        Node editorRoot = robot.lookup(".plan-editor-root").query();
+        assertThat(editorRoot.lookupAll(".field-label").stream()
+                .filter(node -> node instanceof Label label && label.getText().contains("可选"))
+                .count()).isZero();
+        saveNodeSnapshot(editorRoot, "phase3-plan-editor.png");
+        setText(robot, "#planTitleField", "高数复习");
+        setText(robot, "#planContentArea", "第1讲 函数极限");
+        choose(robot, "#planStartTimeBox", "08:15");
+        choose(robot, "#planEndTimeBox", "09:15");
+        Button savePlan = robot.lookup("#planSaveButton").queryButton();
+        robot.interact(savePlan::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> robot.lookup("#planTitleField").queryAll().isEmpty());
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(planList(robot).getItems()).hasSize(1);
+        assertThat(robot.lookup(".plan-title").queryAs(Label.class).getText())
+                .isEqualTo("高数复习");
+        assertThat(robot.lookup(".plan-time").queryAs(Label.class).getText())
+                .isEqualTo("08:15 – 09:15");
+        assertThat(robot.lookup("#planDay-" + today).queryButton().getText())
+                .endsWith("1项");
+        saveNodeSnapshot(robot.lookup("#root").query(), "phase3-plan-calendar.png");
+
+        Button nextMonth = robot.lookup("#nextMonthButton").queryButton();
+        robot.interact(nextMonth::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        YearMonth following = currentMonth.plusMonths(1);
+        assertThat(robot.lookup("#monthLabel").queryAs(Label.class).getText())
+                .isEqualTo(following.getYear() + "年" + following.getMonthValue() + "月");
+        Button todayButton = robot.lookup("#todayButton").queryButton();
+        robot.interact(todayButton::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#monthLabel").queryAs(Label.class).getText())
+                .isEqualTo(currentMonth.getYear() + "年" + currentMonth.getMonthValue() + "月");
+        assertThat(planList(robot).getItems()).hasSize(1);
+
+        robot.interact(() -> planList(robot).getSelectionModel().select(0));
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#editPlanButton").queryButton().isDisabled()).isFalse();
+        Button editPlan = robot.lookup("#editPlanButton").queryButton();
+        Platform.runLater(editPlan::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> !robot.lookup("#planTitleField").queryAll().isEmpty());
+        assertThat(robot.lookup("#planTitleField").queryAs(TextField.class).getText())
+                .isEqualTo("高数复习");
+        setText(robot, "#planTitleField", "高数复习修改");
+        choose(robot, "#planStartTimeBox", "08:30");
+        choose(robot, "#planEndTimeBox", "09:30");
+        Button saveEdit = robot.lookup("#planSaveButton").queryButton();
+        robot.interact(saveEdit::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> robot.lookup("#planTitleField").queryAll().isEmpty());
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(planList(robot).getItems().getFirst().title()).isEqualTo("高数复习修改");
+        assertThat(robot.lookup(".plan-title").queryAs(Label.class).getText())
+                .isEqualTo("高数复习修改");
+        assertThat(robot.lookup(".plan-time").queryAs(Label.class).getText())
+                .isEqualTo("08:30 – 09:30");
+
+        robot.interact(() -> planList(robot).getSelectionModel().select(0));
+        WaitForAsyncUtils.waitForFxEvents();
+        Button deletePlan = robot.lookup("#deletePlanButton").queryButton();
+        Platform.runLater(deletePlan::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> !robot.lookup(".confirm-title").queryAll().isEmpty());
+        assertThat(robot.lookup(".confirm-title").queryAs(Label.class).getText())
+                .isEqualTo("删除这项学习计划？");
+        WaitForAsyncUtils.waitFor(2, TimeUnit.SECONDS,
+                () -> !robot.lookup("#confirmDeleteButton").queryAll().isEmpty());
+        Button confirmDelete = robot.lookup("#confirmDeleteButton").queryButton();
+        robot.interact(confirmDelete::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> robot.lookup(".dialog-pane").queryAll().isEmpty());
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(planList(robot).getItems()).isEmpty();
+        assertThat(robot.lookup("#planDay-" + today).queryButton().getText())
+                .isEqualTo(Integer.toString(today.getDayOfMonth()));
+        assertThat(robot.lookup("#selectedDateLabel").queryAs(Label.class).getText())
+                .contains("0 项计划");
+    }
+
+    @Test
+    void pomodoroCanStartPauseResetAndSwitchModes(FxRobot robot) throws Exception {
+        Button pomodoroNav = robot.lookup("#navPomodoroButton").queryButton();
+        robot.interact(pomodoroNav::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#todayFocusLabel").queryAs(Label.class).getText())
+                .isEqualTo("今日专注 0 分钟 · 0 个番茄");
+        Label phase = robot.lookup("#phaseLabel").queryAs(Label.class);
+        Label clock = robot.lookup("#timeLabel").queryAs(Label.class);
+        Button startPause = robot.lookup("#startPauseButton").queryButton();
+        assertThat(phase.getText()).isEqualTo("专注");
+        assertThat(clock.getText()).isEqualTo("25:00");
+        assertThat(startPause.getText()).isEqualTo("开始");
+        assertThat(robot.lookup("#focusModeButton").queryButton().getStyleClass())
+                .contains("active");
+
+        robot.interact(startPause::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(startPause.getText()).isEqualTo("暂停");
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS, () -> !clock.getText().equals("25:00"));
+        robot.interact(startPause::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(startPause.getText()).isEqualTo("继续");
+        String pausedText = clock.getText();
+        Thread.sleep(1100);
+        assertThat(clock.getText()).isEqualTo(pausedText);
+
+        Button reset = robot.lookup("#resetButton").queryButton();
+        robot.interact(reset::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(clock.getText()).isEqualTo("25:00");
+        assertThat(startPause.getText()).isEqualTo("开始");
+
+        Button shortBreak = robot.lookup("#shortBreakModeButton").queryButton();
+        robot.interact(shortBreak::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(phase.getText()).isEqualTo("短休息");
+        assertThat(clock.getText()).isEqualTo("05:00");
+        assertThat(shortBreak.getStyleClass()).contains("active");
+
+        Button longBreak = robot.lookup("#longBreakModeButton").queryButton();
+        robot.interact(longBreak::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(phase.getText()).isEqualTo("长休息");
+        assertThat(clock.getText()).isEqualTo("15:00");
+
+        Button focus = robot.lookup("#focusModeButton").queryButton();
+        robot.interact(focus::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(phase.getText()).isEqualTo("专注");
+        assertThat(clock.getText()).isEqualTo("25:00");
+        assertThat(focus.getStyleClass()).contains("active");
+        assertThat(robot.lookup("#subjectBox").queryAs(ComboBox.class).getValue()).isEqualTo("数学");
+        assertThat(robot.lookup("#taskField").queryAs(TextField.class).getPromptText())
+                .isNullOrEmpty();
+        saveNodeSnapshot(robot.lookup("#root").query(), "phase3-pomodoro.png");
+    }
+
+    @Test
+    void parentStaysOperableAndCanOpenAnotherChildWindow(FxRobot robot) throws Exception {
+        openAddDialog(robot);
+        List<Stage> firstDialogs = showingChildStages("添加错题");
+        assertThat(firstDialogs).hasSize(1);
+        Stage firstDialog = firstDialogs.getFirst();
+        @SuppressWarnings("unchecked")
+        TextArea firstSummary = (TextArea) firstDialog.getScene().lookup("#summaryArea");
+        robot.interact(() -> firstSummary.setText("first dialog text"));
+        WaitForAsyncUtils.waitForFxEvents();
+
+        Button todayButton = robot.lookup("#navTodayButton").queryButton();
+        robot.interact(todayButton::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#dateLabel").queryAs(Label.class).getText())
+                .contains(String.valueOf(LocalDate.now().getYear()));
+        assertThat(showingChildStages("添加错题")).hasSize(1);
+
+        Button bankButton = robot.lookup("#navQuestionBankButton").queryButton();
+        robot.interact(bankButton::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        Button addAgain = robot.lookup("#addQuestionButton").queryButton();
+        Platform.runLater(addAgain::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> showingChildStages("添加错题").size() == 2);
+        assertChildWindowsAreIndependent(robot);
+
+        assertThat(firstSummary.getText()).isEqualTo("first dialog text");
+        Stage secondDialog = showingChildStages("添加错题").stream()
+                .filter(stage -> stage != firstDialog).findFirst().orElseThrow();
+        WaitForAsyncUtils.waitFor(2, TimeUnit.SECONDS,
+                () -> secondDialog.getScene() != null
+                        && secondDialog.getScene().lookup("#summaryArea") != null);
+        @SuppressWarnings("unchecked")
+        TextArea secondSummary = (TextArea) secondDialog.getScene().lookup("#summaryArea");
+        assertThat(secondSummary.getText()).isEmpty();
+        robot.interact(() -> secondSummary.setText("second dialog text"));
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(firstSummary.getText()).isEqualTo("first dialog text");
+
+        Button firstCancel = (Button) firstDialog.getScene().lookup("#cancelButton");
+        robot.interact(firstCancel::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> showingChildStages("添加错题").size() == 1);
+        Button secondCancel = (Button) secondDialog.getScene().lookup("#cancelButton");
+        robot.interact(secondCancel::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> showingChildStages("添加错题").isEmpty());
+        assertThat(robot.lookup(".app-shell").query().isDisabled()).isFalse();
+        assertThat(questionList(robot).getItems()).isEmpty();
+    }
+
+    @Test
+    void dueQuestionCanBeRevealedReviewedAndLeavesTodayQueue(FxRobot robot) throws Exception {
+        openAddDialog(robot);
+        fillMathQuestion(robot, 0, "极限", "Review flow question", "审题不清", "",
+                MasteryLevel.STILL_WRONG);
+        saveDialog(robot);
+        Question q = onlyRow(robot);
+        executeSql("UPDATE questions SET next_review_at = '" + LocalDate.now()
+                + "', answer_text = '参考答案：先换元再求导' WHERE id = " + q.id());
+
+        Button todayButton = robot.lookup("#navTodayButton").queryButton();
+        robot.interact(todayButton::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#dueCountLabel").queryAs(Label.class).getText()).isEqualTo("1");
+        assertThat(robot.lookup("#reviewedCountLabel").queryAs(Label.class).getText()).isEqualTo("0");
+        assertThat(robot.lookup("#todayHintLabel").queryAll()).isEmpty();
+        assertThat(robot.lookup("#startReviewButton").queryButton().isDisabled()).isFalse();
+        saveNodeSnapshot(robot.lookup("#root").query(), "phase2-today-due.png");
+
+        Button startReview = robot.lookup("#startReviewButton").queryButton();
+        robot.interact(startReview::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#progressLabel").queryAs(Label.class).getText())
+                .isEqualTo("第 1 / 1 题");
+        assertThat(robot.lookup("#summaryLabel").queryAs(Label.class).getText())
+                .isEqualTo("Review flow question");
+        assertThat(robot.lookup("#subjectBadge").queryAs(Label.class).getText()).isEqualTo("数学");
+        assertThat(robot.lookup("#answerContent").query().isVisible()).isFalse();
+        assertThat(robot.lookup("#revealAnswerButton").queryButton().getText()).isEqualTo("显示答案");
+        assertThat(robot.lookup("#againButton").queryButton().getText()).isEqualTo("仍不会 · 1 天后");
+        assertThat(robot.lookup("#barelyButton").queryButton().getText()).isEqualTo("勉强掌握 · 3 天后");
+        assertThat(robot.lookup("#skilledButton").queryButton().getText()).isEqualTo("熟练 · 7 天后");
+
+        Button reveal = robot.lookup("#revealAnswerButton").queryButton();
+        robot.interact(reveal::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#answerContent").query().isVisible()).isTrue();
+        assertThat(robot.lookup("#answerTextLabel").queryAs(Label.class).getText())
+                .isEqualTo("参考答案：先换元再求导");
+        assertThat(robot.lookup("#revealAnswerButton").queryButton().getText()).isEqualTo("隐藏答案");
+        saveNodeSnapshot(robot.lookup("#root").query(), "phase2-review-question.png");
+
+        Button skilled = robot.lookup("#skilledButton").queryButton();
+        robot.interact(skilled::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+
+        assertThat(robot.lookup("#finishedPane").query().isVisible()).isTrue();
+        assertThat(robot.lookup("#finishedTitle").queryAs(Label.class).getText())
+                .isEqualTo("今天的复习完成了");
+        assertThat(robot.lookup("#finishedText").queryAs(Label.class).getText())
+                .isEqualTo("本次已复习 1 道错题");
+        assertThat(robot.lookup("#progressLabel").queryAs(Label.class).getText()).isEmpty();
+        String nextDate = LocalDate.now().plusDays(7).toString();
+        assertThat(scalar("SELECT COUNT(*) FROM questions WHERE id=" + q.id()
+                + " AND mastery_level='熟练' AND proficiency_step=1 AND next_review_at='" + nextDate + "'"))
+                .isEqualTo(1);
+        assertThat(scalar("SELECT COUNT(*) FROM review_logs WHERE question_id=" + q.id()
+                + " AND result='熟练' AND interval_days=7 AND next_review_at='" + nextDate + "'"))
+                .isEqualTo(1);
+        saveNodeSnapshot(robot.lookup("#root").query(), "phase2-review-finished.png");
+
+        Button back = robot.lookup("#backButton").queryButton();
+        robot.interact(back::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#dueCountLabel").queryAs(Label.class).getText()).isEqualTo("0");
+        assertThat(robot.lookup("#reviewedCountLabel").queryAs(Label.class).getText()).isEqualTo("1");
+        assertThat(robot.lookup("#todayHintLabel").queryAll()).isEmpty();
+        assertThat(robot.lookup("#startReviewButton").queryButton().isDisabled()).isTrue();
+        saveNodeSnapshot(robot.lookup("#root").query(), "phase2-today-done.png");
+
+        robot.interact(() -> robot.lookup("#reviewedCard").query().getOnMouseClicked().handle(null));
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#listTitleLabel").queryAs(Label.class).getText())
+                .isEqualTo("已复习错题");
+        assertThat(robot.lookup("#dueList").query().isVisible()).isFalse();
+        assertThat(robot.lookup("#reviewedList").query().isVisible()).isTrue();
+        assertThat(robot.lookup("#reviewedList").queryListView().getItems()).hasSize(1);
+        assertThat(robot.lookup("#reviewedList .history-entry-title").queryAllAs(Label.class))
+                .extracting(Label::getText).contains("Review flow question");
+        saveNodeSnapshot(robot.lookup("#root").query(), "phase2-today-reviewed.png");
+        robot.interact(() -> robot.lookup("#dueCard").query().getOnMouseClicked().handle(null));
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#listTitleLabel").queryAs(Label.class).getText())
+                .isEqualTo("待复习错题");
+        assertThat(robot.lookup("#dueList").query().isVisible()).isTrue();
+
+        Button history = robot.lookup("#historyButton").queryButton();
+        Platform.runLater(history::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> !robot.lookup("#historyRoot").queryAll().isEmpty());
+        assertChildWindowsAreIndependent(robot);
+        LocalDate today = LocalDate.now();
+        assertThat(robot.lookup("#monthLabel").queryAs(Label.class).getText())
+                .isEqualTo(today.getYear() + "年" + today.getMonthValue() + "月");
+        Button todayCell = robot.lookup("#historyDay-" + today).queryButton();
+        assertThat(todayCell.getText()).isEqualTo(today.getDayOfMonth() + "\n1题");
+        assertThat(robot.lookup("#historyDetailTitle").queryAs(Label.class).getText())
+                .contains("已复习 1 道");
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> !robot.lookup(".history-entry-title").queryAllAs(Label.class).isEmpty());
+        assertThat(robot.lookup(".history-entry-title").queryAllAs(Label.class))
+                .extracting(Label::getText).contains("Review flow question");
+        saveNodeSnapshot(robot.lookup("#historyRoot").query(), "phase2-review-history.png");
+
+        Node historyEntry = robot.lookup("#historyList .history-entry").query();
+        Platform.runLater(() -> historyEntry.getOnMouseClicked().handle(null));
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> !robot.lookup(".detail-window").queryAll().isEmpty());
+        assertChildWindowsAreIndependent(robot);
+        assertThat(robot.lookup("#historyRoot").query().isDisabled()).isFalse();
+        assertThat(robot.lookup(".detail-summary").queryAs(Label.class).getText())
+                .isEqualTo("Review flow question");
+        closeDetail(robot);
+        assertThat(robot.lookup("#historyRoot").query().isDisabled()).isFalse();
+        WaitForAsyncUtils.waitFor(2, TimeUnit.SECONDS,
+                () -> robot.lookup(".detail-window").queryAll().isEmpty());
+        Button historyClose = robot.lookup("#historyCloseButton").queryButton();
+        robot.interact(historyClose::fire);
+        WaitForAsyncUtils.waitFor(2, TimeUnit.SECONDS,
+                () -> robot.lookup("#historyRoot").queryAll().isEmpty());
+    }
+
+    private static void openAddDialog(FxRobot robot) throws Exception {
+        Button add = robot.lookup("#addQuestionButton").queryButton();
+        Platform.runLater(add::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> !robot.lookup("#subjectBox").queryAll().isEmpty());
+        assertChildWindowsAreIndependent(robot);
+    }
+
+    private static void assertChildWindowsAreIndependent(FxRobot robot) {
+        List<Stage> childStages = javafx.stage.Window.getWindows().stream()
+                .filter(window -> window instanceof Stage)
+                .map(window -> (Stage) window)
+                .filter(Stage::isShowing)
+                .filter(stage -> !"考研 11408 备考".equals(stage.getTitle()))
+                .toList();
+        assertThat(childStages).isNotEmpty();
+        assertThat(childStages).allSatisfy(stage -> {
+            assertThat(stage.getModality()).isEqualTo(Modality.NONE);
+            assertThat(stage.isAlwaysOnTop()).isFalse();
+            assertThat(stage.getOwner()).isNull();
+        });
+        assertThat(robot.lookup(".app-shell").query().isDisabled()).isFalse();
+    }
+
+    private static List<Stage> showingChildStages(String title) {
+        return javafx.stage.Window.getWindows().stream()
+                .filter(window -> window instanceof Stage)
+                .map(window -> (Stage) window)
+                .filter(Stage::isShowing)
+                .filter(stage -> stage.getTitle() != null && stage.getTitle().equals(title))
+                .toList();
+    }
+
+    private static void fillMathQuestion(FxRobot robot, int chapterIndex, String topic, String summary,
+                                         String reason, String note, MasteryLevel level) {
+        selectMathChapter(robot, chapterIndex);
+        setText(robot, "#topicField", topic);
+        setText(robot, "#summaryArea", summary);
+        setText(robot, "#reasonArea", reason);
+        setText(robot, "#noteArea", note);
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        ComboBox<MasteryLevel> levelBox = (ComboBox) robot.lookup("#levelBox").queryComboBox();
+        robot.interact(() -> levelBox.setValue(level));
+        WaitForAsyncUtils.waitForFxEvents();
+    }
+
+    private static void openSymbolMenu(FxRobot robot) throws Exception {
+        MenuButton menu = robot.lookup("#symbolMenu").queryAs(MenuButton.class);
+        robot.interact(menu::show);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> !robot.lookup(".symbol-button").queryAllAs(Button.class).isEmpty());
+    }
+
+    private static void saveDialog(FxRobot robot) throws Exception {
+        Button save = robot.lookup("#saveButton").queryButton();
+        robot.interact(save::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> robot.lookup("#subjectBox").queryAll().isEmpty());
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup(".app-shell").query().isDisabled()).isFalse();
+    }
+
+    private static void cancelDialog(FxRobot robot) throws Exception {
+        Button cancel = robot.lookup("#cancelButton").queryButton();
+        robot.interact(cancel::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> robot.lookup("#subjectBox").queryAll().isEmpty());
+        assertThat(robot.lookup(".app-shell").query().isDisabled()).isFalse();
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static void selectMathChapter(FxRobot robot, int index) {
+        ComboBox<String> chapterBox = (ComboBox) robot.lookup("#chapterBox").queryComboBox();
+        robot.interact(() -> chapterBox.getSelectionModel().select(index));
+        WaitForAsyncUtils.waitForFxEvents();
+    }
+
+    private static void setText(FxRobot robot, String selector, String text) {
+        Node node = robot.lookup(selector).query();
+        if (!(node instanceof javafx.scene.control.TextInputControl input)) {
+            throw new IllegalArgumentException("Not a text input: " + selector);
+        }
+        robot.interact(() -> input.setText(text));
+        WaitForAsyncUtils.waitForFxEvents();
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static ListView<Question> questionList(FxRobot robot) {
+        return (ListView) robot.lookup("#questionList").queryListView();
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static ListView<StudyPlan> planList(FxRobot robot) {
+        return (ListView) robot.lookup("#planList").queryListView();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void choose(FxRobot robot, String selector, String value) {
+        robot.interact(() -> ((ComboBox<String>) robot.lookup(selector)
+                .queryAs(ComboBox.class)).setValue(value));
+        WaitForAsyncUtils.waitForFxEvents();
+    }
+
+    private static Question onlyRow(FxRobot robot) {
+        ListView<Question> list = questionList(robot);
+        assertThat(list.getItems()).hasSize(1);
+        return list.getItems().getFirst();
+    }
+
+    private static void selectFirstRow(FxRobot robot) {
+        robot.interact(() -> questionList(robot).getSelectionModel().select(0));
+        WaitForAsyncUtils.waitForFxEvents();
+    }
+
+    private static void closeDetail(FxRobot robot) throws Exception {
+        Parent header = robot.lookup(".detail-header").queryAs(Parent.class);
+        Button close = header.lookupAll(".button").stream()
+                .filter(node -> node instanceof Button)
+                .map(node -> (Button) node)
+                .filter(button -> "关闭".equals(button.getText()))
+                .findFirst().orElseThrow();
+        robot.interact(close::fire);
+        WaitForAsyncUtils.waitFor(2, TimeUnit.SECONDS,
+                () -> robot.lookup(".detail-window").queryAll().isEmpty());
+    }
+
+    private static void setExamDateViaDialog(FxRobot robot, LocalDate date) throws Exception {
+        Button countdown = robot.lookup("#countdownButton").queryButton();
+        Platform.runLater(countdown::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> !robot.lookup(".date-picker").queryAll().isEmpty());
+        DatePicker picker = robot.lookup(".date-picker").queryAs(DatePicker.class);
+        robot.interact(() -> picker.setValue(date));
+        WaitForAsyncUtils.waitForFxEvents();
+        DialogPane pane = robot.lookup(".dialog-pane").queryAs(DialogPane.class);
+        Button save = pane.lookupAll(".button").stream()
+                .filter(node -> node instanceof Button)
+                .map(node -> (Button) node)
+                .filter(button -> "保存".equals(button.getText()))
+                .findFirst().orElseThrow();
+        robot.interact(save::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        WaitForAsyncUtils.waitFor(2, TimeUnit.SECONDS,
+                () -> robot.lookup(".dialog-pane").queryAll().isEmpty());
+    }
+
+    private static WritableImage testImage(int width, int height) {
+        WritableImage image = new WritableImage(width, height);
+        PixelWriter writer = image.getPixelWriter();
+        for (int x = 0; x < width; x++) {
+            for (int y = 0; y < height; y++) {
+                writer.setColor(x, y, Color.rgb(47 + (x % 80), 91, 200 + (y % 55)));
+            }
+        }
+        return image;
+    }
+
+    private static AtomicReference<String> rememberClipboardAndSetImage(FxRobot robot, Image image) {
+        AtomicReference<String> originalText = new AtomicReference<>();
+        robot.interact(() -> {
+            originalText.set(Clipboard.getSystemClipboard().getString());
+            Clipboard.getSystemClipboard().setContent(Map.of(DataFormat.IMAGE, image));
+        });
+        return originalText;
+    }
+
+    private static void restoreClipboard(FxRobot robot, AtomicReference<String> originalText) {
+        robot.interact(() -> {
+            if (originalText.get() != null) {
+                Clipboard.getSystemClipboard().setContent(
+                        Map.of(DataFormat.PLAIN_TEXT, originalText.get()));
+            } else {
+                Clipboard.getSystemClipboard().clear();
+            }
+        });
+    }
+
+    private static int parsePercent(String text) {
+        return Integer.parseInt(text.replace("%", "").trim());
+    }
+
+    private static void saveNodeSnapshot(Node node, String fileName) throws Exception {
+        AtomicReference<WritableImage> imageRef = new AtomicReference<>();
+        Platform.runLater(() -> imageRef.set(node.snapshot(null, null)));
+        WaitForAsyncUtils.waitForFxEvents();
+        Path screenshot = Path.of("build", "screenshots", fileName);
+        Files.createDirectories(screenshot.getParent());
+        ImageIO.write(SwingFXUtils.fromFXImage(imageRef.get(), null), "png", screenshot.toFile());
+        assertThat(screenshot).exists();
+    }
+
+    private int scalar(String sql) throws Exception {
+        try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + dbPath);
+             Statement statement = connection.createStatement();
+             ResultSet row = statement.executeQuery(sql)) {
+            row.next();
+            return row.getInt(1);
+        }
+    }
+
+    private void executeSql(String sql) throws Exception {
+        try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + dbPath);
+             Statement statement = connection.createStatement()) {
+            statement.executeUpdate(sql);
+        }
+    }
+}

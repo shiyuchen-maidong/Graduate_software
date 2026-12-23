@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.CheckBox?>
+<?import javafx.scene.control.ComboBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ListView?>
+<?import javafx.scene.control.MenuButton?>
+<?import javafx.scene.control.MenuItem?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.control.ToggleButton?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
+
+<BorderPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+            fx:id="root" styleClass="page">
+    <top>
+        <VBox spacing="12.0" styleClass="bank-header">
+            <HBox alignment="CENTER_LEFT" spacing="10.0">
+                <Label fx:id="questionCountLabel" text="共 0 道错题" styleClass="bank-count"/>
+                <Region HBox.hgrow="ALWAYS"/>
+            </HBox>
+            <HBox alignment="CENTER_LEFT" spacing="8.0" styleClass="list-toolbar">
+                <ComboBox fx:id="subjectFilterBox" prefWidth="116.0"/>
+                <ComboBox fx:id="subsubjectFilterBox" prefWidth="140.0"/>
+                <ComboBox fx:id="masteryFilterBox" prefWidth="112.0"/>
+                <TextField fx:id="searchField" promptText="搜索"
+                           HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+                <Button fx:id="viewButton" onAction="#handleViewSelected" text="查看"
+                        styleClass="secondary-button"/>
+                <Button fx:id="editButton" onAction="#handleEditSelected" text="编辑"
+                        styleClass="secondary-button"/>
+                <Button fx:id="deleteButton" onAction="#handleDeleteSelected" text="删除"
+                        styleClass="danger-button"/>
+                <ToggleButton fx:id="batchModeButton" onAction="#handleToggleBatchMode"
+                              text="批量操作" styleClass="secondary-button"/>
+                <Button fx:id="addQuestionButton" onAction="#handleAdd" text="＋ 添加错题"
+                        styleClass="primary-button"/>
+            </HBox>
+            <HBox fx:id="batchBar" alignment="CENTER_LEFT" spacing="10.0" styleClass="batch-bar"
+                  visible="false" managed="false">
+                <CheckBox fx:id="selectAllBox" text="全选"/>
+                <Label fx:id="selectedCountLabel" text="已选 0 题" styleClass="batch-count"/>
+                <Region HBox.hgrow="ALWAYS"/>
+                <MenuButton fx:id="batchMasteryButton" text="批量标掌握"
+                            styleClass="secondary-button">
+                    <items>
+                        <MenuItem fx:id="batchStillWrongMenuItem" onAction="#handleBatchStillWrong"
+                                  text="仍不会"/>
+                        <MenuItem fx:id="batchBarelyMenuItem" onAction="#handleBatchBarely"
+                                  text="勉强掌握"/>
+                        <MenuItem fx:id="batchSkilledMenuItem" onAction="#handleBatchSkilled"
+                                  text="熟练"/>
+                    </items>
+                </MenuButton>
+            </HBox>
+        </VBox>
+    </top>
+    <center>
+        <VBox spacing="10.0">
+            <ListView fx:id="questionList" VBox.vgrow="ALWAYS" styleClass="question-list"/>
+        </VBox>
+    </center>
+</BorderPane>

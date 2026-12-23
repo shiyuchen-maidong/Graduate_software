@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.ComboBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.MenuButton?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.TextArea?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.FlowPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
+
+<BorderPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+            fx:id="root" styleClass="editor-root">
+    <center>
+        <ScrollPane fx:id="formScroll" fitToWidth="true" hbarPolicy="NEVER" vbarPolicy="AS_NEEDED"
+                    styleClass="editor-scroll">
+            <content>
+                <VBox fx:id="formBox" spacing="10.0" styleClass="editor-card">
+                    <padding>
+                        <Insets top="22.0" right="24.0" bottom="22.0" left="24.0"/>
+                    </padding>
+                    <HBox spacing="12.0">
+                        <VBox spacing="5.0" HBox.hgrow="ALWAYS" minWidth="0.0" prefWidth="0.0">
+                            <Label text="科目" styleClass="field-label"/>
+                            <ComboBox fx:id="subjectBox" maxWidth="Infinity"/>
+                        </VBox>
+                        <VBox spacing="5.0" HBox.hgrow="ALWAYS" minWidth="0.0" prefWidth="0.0">
+                            <Label text="408 子科目" styleClass="field-label"/>
+                            <ComboBox fx:id="subsubjectBox" maxWidth="Infinity"/>
+                        </VBox>
+                    </HBox>
+                    <HBox spacing="12.0">
+                        <VBox spacing="5.0" HBox.hgrow="ALWAYS" minWidth="0.0" prefWidth="0.0">
+                            <Label text="章节" styleClass="field-label"/>
+                            <TextField fx:id="chapterField" maxWidth="Infinity"/>
+                            <ComboBox fx:id="chapterBox" maxWidth="Infinity"/>
+                        </VBox>
+                        <VBox spacing="5.0" HBox.hgrow="ALWAYS" minWidth="0.0" prefWidth="0.0">
+                            <Label text="考点" styleClass="field-label"/>
+                            <TextField fx:id="topicField" maxWidth="Infinity"/>
+                        </VBox>
+                    </HBox>
+                    <VBox spacing="5.0">
+                        <Label text="题目摘要" styleClass="field-label"/>
+                        <TextArea fx:id="summaryArea" prefRowCount="3" wrapText="true"/>
+                    </VBox>
+                    <HBox alignment="CENTER_LEFT" spacing="6.0">
+                        <MenuButton fx:id="symbolMenu" text="∑ 数学符号" styleClass="tool-button"/>
+                        <Button fx:id="addImageButton" onAction="#handleAddImages" text="添加图片"
+                                styleClass="tool-button"/>
+                        <Button fx:id="pasteImageButton" onAction="#handlePasteImage" text="粘贴图片"
+                                styleClass="tool-button"/>
+                    </HBox>
+                    <FlowPane fx:id="attachmentsPane" hgap="8.0" vgap="8.0"/>
+                    <HBox spacing="12.0">
+                        <VBox spacing="5.0" HBox.hgrow="ALWAYS" minWidth="0.0" prefWidth="0.0">
+                            <Label text="错误原因" styleClass="field-label"/>
+                            <TextArea fx:id="reasonArea" prefRowCount="3" wrapText="true"/>
+                        </VBox>
+                        <VBox spacing="5.0" HBox.hgrow="ALWAYS" minWidth="0.0" prefWidth="0.0">
+                            <Label text="个人笔记" styleClass="field-label"/>
+                            <TextArea fx:id="noteArea" prefRowCount="3" wrapText="true"/>
+                        </VBox>
+                    </HBox>
+                    <HBox alignment="CENTER_LEFT" spacing="10.0">
+                        <Label text="掌握等级" styleClass="field-label"/>
+                        <ComboBox fx:id="levelBox" prefWidth="150.0"/>
+                        <Region HBox.hgrow="ALWAYS"/>
+                        <Button fx:id="cancelButton" onAction="#handleCancel" text="取消"
+                                styleClass="secondary-button"/>
+                        <Button fx:id="saveButton" onAction="#handleSave" text="保存"
+                                styleClass="primary-button"/>
+                    </HBox>
+                    <Label fx:id="editorStatusLabel" wrapText="true" styleClass="status-label"/>
+                </VBox>
+            </content>
+        </ScrollPane>
+    </center>
+</BorderPane>
