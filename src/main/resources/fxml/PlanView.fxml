@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <?import javafx.scene.control.Button?>
+<?import javafx.scene.control.CheckBox?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ListView?>
 <?import javafx.scene.control.MenuButton?>
 <?import javafx.scene.control.MenuItem?>
+<?import javafx.scene.control.ToggleButton?>
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.GridPane?>
 <?import javafx.scene.layout.HBox?>
@@ -30,6 +32,8 @@
                     <MenuItem onAction="#handleClearHostCalendar" text="清除本机日历"/>
                 </items>
             </MenuButton>
+            <ToggleButton fx:id="planBatchModeButton" onAction="#handleTogglePlanBatchMode"
+                          text="批量操作" styleClass="secondary-button"/>
             <Button fx:id="addPlanButton" onAction="#handleAdd" text="＋ 添加计划"
                     styleClass="primary-button"/>
         </HBox>
@@ -48,6 +52,19 @@
                             styleClass="secondary-button"/>
                     <Button fx:id="deletePlanButton" onAction="#handleDeleteSelected" text="删除"
                             styleClass="danger-button"/>
+                </HBox>
+                <HBox fx:id="planBatchBar" alignment="CENTER_LEFT" spacing="8.0"
+                      styleClass="batch-bar" visible="false" managed="false">
+                    <CheckBox fx:id="selectAllPlansBox" text="全选"/>
+                    <Label fx:id="selectedPlanCountLabel" text="已选 0 项"
+                           styleClass="batch-count"/>
+                    <Region HBox.hgrow="ALWAYS"/>
+                    <Button fx:id="batchCompleteButton" onAction="#handleBatchComplete"
+                            text="标记完成" styleClass="secondary-button"/>
+                    <Button fx:id="batchPendingButton" onAction="#handleBatchPending"
+                            text="取消完成" styleClass="secondary-button"/>
+                    <Button fx:id="batchDeleteButton" onAction="#handleBatchDelete"
+                            text="删除" styleClass="danger-button"/>
                 </HBox>
                 <ListView fx:id="planList" VBox.vgrow="ALWAYS" styleClass="plan-list"/>
                 <VBox fx:id="hostEventsBox" spacing="6.0" visible="false" managed="false">

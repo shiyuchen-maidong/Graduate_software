@@ -23,6 +23,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.MenuButton;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
@@ -48,10 +49,12 @@ import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /** 学习计划：月历显示每天计划数量，点击日期查看、添加、编辑和删除当天计划。 */
 public final class PlanController {
@@ -72,6 +75,9 @@ public final class PlanController {
     private Map<LocalDate, List<CalendarEvent>> hostEventsByDate = Map.of();
     private Map<Long, List<StudyPlanImage>> imagesByPlan = Map.of();
     private Map<Long, List<StudyPlan>> conflictsByPlan = Map.of();
+    private final Set<Long> checkedPlanIds = new LinkedHashSet<>();
+    private boolean planBatchMode;
+    private boolean updatingPlanBatchSelection;
     private Path observedHostCalendar;
     private long observedModified = -1;
     private long observedSize = -1;
@@ -101,6 +107,20 @@ public final class PlanController {
     private VBox hostEventsBox;
     @FXML
     private ListView<CalendarEvent> hostEventList;
+    @FXML
+    private ToggleButton planBatchModeButton;
+    @FXML
+    private HBox planBatchBar;
+    @FXML
+    private CheckBox selectAllPlansBox;
+    @FXML
+    private Label selectedPlanCountLabel;
+    @FXML
+    private Button batchCompleteButton;
+    @FXML
+    private Button batchPendingButton;
+    @FXML
+    private Button batchDeleteButton;
 
     public PlanController(StudyPlanService planService, HolidayService holidayService,
                           HostCalendarService hostCalendarService) {
@@ -118,6 +138,8 @@ public final class PlanController {
         planList.setCellFactory(list -> new PlanCell());
         planList.getSelectionModel().selectedItemProperty().addListener(
                 (obs, oldValue, newValue) -> updateActions());
+        planBatchModeButton.getStyleClass().add("batch-mode-button");
+        selectAllPlansBox.setOnAction(event -> handleSelectAllPlans());
         hostEventList.setItems(hostEventsForDay);
         hostEventList.setCellFactory(list -> new HostEventCell());
         Label hostPlaceholder = new Label("这一天没有本机日历日程");
@@ -177,9 +199,18 @@ public final class PlanController {
     }
 
     private void loadSelectedDay() {
+        StudyPlan previouslySelected = planList.getSelectionModel().getSelectedItem();
+        Long selectedPlanId = previouslySelected == null ? null : previouslySelected.id();
         plansForDay.setAll(allPlans.stream()
                 .filter(plan -> plan.planDate().equals(selectedDate))
                 .toList());
+        checkedPlanIds.retainAll(plansForDay.stream().map(StudyPlan::id).toList());
+        if (selectedPlanId != null) {
+            plansForDay.stream()
+                    .filter(plan -> plan.id() == selectedPlanId)
+                    .findFirst()
+                    .ifPresent(plan -> planList.getSelectionModel().select(plan));
+        }
         conflictsByPlan = planService.conflictsByPlan(plansForDay);
         List<CalendarEvent> dayEvents = hostEventsByDate.getOrDefault(selectedDate, List.of());
         hostEventsForDay.setAll(dayEvents);
@@ -193,8 +224,126 @@ public final class PlanController {
 
     private void updateActions() {
         boolean noneSelected = planList.getSelectionModel().getSelectedItem() == null;
-        editPlanButton.setDisable(noneSelected);
-        deletePlanButton.setDisable(noneSelected);
+        editPlanButton.setDisable(planBatchMode || noneSelected);
+        deletePlanButton.setDisable(planBatchMode || noneSelected);
+        int checked = checkedPlanIds.size();
+        selectedPlanCountLabel.setText("已选 " + checked + " 项");
+        batchCompleteButton.setDisable(checked == 0);
+        batchPendingButton.setDisable(checked == 0);
+        batchDeleteButton.setDisable(checked == 0);
+        updatingPlanBatchSelection = true;
+        int total = plansForDay.size();
+        selectAllPlansBox.setDisable(total == 0);
+        selectAllPlansBox.setIndeterminate(checked > 0 && checked < total);
+        selectAllPlansBox.setSelected(total > 0 && checked == total);
+        updatingPlanBatchSelection = false;
+    }
+
+    @FXML
+    private void handleTogglePlanBatchMode() {
+        setPlanBatchMode(planBatchModeButton.isSelected());
+    }
+
+    private void setPlanBatchMode(boolean active) {
+        planBatchMode = active;
+        planBatchModeButton.setSelected(active);
+        planBatchModeButton.setText(active ? "退出批量" : "批量操作");
+        planBatchBar.setVisible(active);
+        planBatchBar.setManaged(active);
+        checkedPlanIds.clear();
+        planList.getSelectionModel().clearSelection();
+        planList.refresh();
+        updateActions();
+    }
+
+    private void handleSelectAllPlans() {
+        if (updatingPlanBatchSelection) {
+            return;
+        }
+        if (checkedPlanIds.size() < plansForDay.size()) {
+            for (StudyPlan plan : plansForDay) {
+                checkedPlanIds.add(plan.id());
+            }
+        } else {
+            checkedPlanIds.clear();
+        }
+        planList.refresh();
+        updateActions();
+    }
+
+    private void togglePlanChecked(StudyPlan plan, boolean checked) {
+        if (checked) {
+            checkedPlanIds.add(plan.id());
+        } else {
+            checkedPlanIds.remove(plan.id());
+        }
+        planList.refresh();
+        updateActions();
+    }
+
+    @FXML
+    private void handleBatchComplete() {
+        handleBatchCompletion(true);
+    }
+
+    @FXML
+    private void handleBatchPending() {
+        handleBatchCompletion(false);
+    }
+
+    private void handleBatchCompletion(boolean completed) {
+        if (checkedPlanIds.isEmpty()) {
+            return;
+        }
+        try {
+            int changed = 0;
+            for (StudyPlan plan : plansForDay) {
+                if (checkedPlanIds.contains(plan.id()) && plan.completed() != completed) {
+                    planService.setCompleted(plan.id(), completed);
+                    changed++;
+                }
+            }
+            if (changed == 0) {
+                return;
+            }
+            setPlanBatchMode(false);
+            refresh();
+        } catch (ValidationException | DataAccessException e) {
+            showError(e.getMessage());
+            refresh();
+        }
+    }
+
+    @FXML
+    private void handleBatchDelete() {
+        if (checkedPlanIds.isEmpty()) {
+            return;
+        }
+        int count = checkedPlanIds.size();
+        boolean confirmed = ConfirmDialog.confirmDestructive(
+                planRoot.getScene().getWindow(), stylesheets(), "删除计划",
+                "删除选中的 " + count + " 项学习计划？",
+                "计划图片会一并删除，且无法恢复。");
+        if (!confirmed) {
+            return;
+        }
+        try {
+            int deleted = 0;
+            for (StudyPlan plan : plansForDay) {
+                if (checkedPlanIds.contains(plan.id()) && planService.delete(plan.id())) {
+                    deleted++;
+                }
+            }
+            if (deleted == 0) {
+                showError("没有可删除的学习计划");
+                return;
+            }
+            setPlanBatchMode(false);
+            refresh();
+        } catch (DataAccessException e) {
+            showError(e.getMessage());
+            refresh();
+        }
     }
 
     @FXML
@@ -453,7 +602,8 @@ public final class PlanController {
         private final Region spacer = new Region();
         private final Label title = new Label();
         private final Label content = new Label();
-        private final CheckBox completedBox = new CheckBox();
+        private final CheckBox batchCheck = new CheckBox();
+        private final Button completedButton = new Button();
         private final Label conflictLabel = new Label("时间冲突");
         private final FlowPane imagePane = new FlowPane(8.0, 6.0);
 
@@ -461,13 +611,22 @@ public final class PlanController {
             card.getStyleClass().add("plan-card");
             subject.getStyleClass().addAll("badge", "subject-badge");
             time.getStyleClass().add("plan-time");
-            completedBox.getStyleClass().add("plan-completed-check");
-            completedBox.setFocusTraversable(false);
-            completedBox.setOnMouseClicked(MouseEvent::consume);
-            completedBox.setOnAction(event -> {
+            batchCheck.getStyleClass().add("batch-check");
+            batchCheck.setFocusTraversable(false);
+            batchCheck.setOnMouseClicked(MouseEvent::consume);
+            batchCheck.setOnAction(event -> {
                 StudyPlan item = getItem();
                 if (item != null) {
-                    togglePlanCompleted(item, completedBox.isSelected());
+                    togglePlanChecked(item, batchCheck.isSelected());
+                }
+            });
+            completedButton.getStyleClass().add("plan-completed-toggle");
+            completedButton.setFocusTraversable(false);
+            completedButton.setOnAction(event -> {
+                StudyPlan item = getItem();
+                if (item != null) {
+                    planList.getSelectionModel().select(item);
+                    togglePlanCompleted(item, !item.completed());
                 }
             });
             conflictLabel.getStyleClass().add("plan-conflict-badge");
@@ -475,7 +634,7 @@ public final class PlanController {
             conflictLabel.setManaged(false);
             HBox.setHgrow(spacer, Priority.ALWAYS);
             top.setAlignment(Pos.CENTER_LEFT);
-            top.getChildren().addAll(completedBox, subject, conflictLabel, spacer, time);
+            top.getChildren().addAll(batchCheck, completedButton, subject, conflictLabel, spacer, time);
             title.getStyleClass().add("plan-title");
             title.setWrapText(true);
             content.getStyleClass().add("plan-content");
@@ -485,8 +644,15 @@ public final class PlanController {
             imagePane.setManaged(false);
             card.getChildren().addAll(top, title, content, imagePane);
             setOnMouseClicked(event -> {
-                if (event.getClickCount() == 2 && !isEmpty() && getItem() != null) {
-                    openEdit(getItem());
+                StudyPlan item = getItem();
+                if (item == null || isEmpty()) {
+                    return;
+                }
+                if (planBatchMode) {
+                    togglePlanChecked(item, !checkedPlanIds.contains(item.id()));
+                    event.consume();
+                } else if (event.getClickCount() == 2) {
+                    openEdit(item);
                 }
             });
         }
@@ -503,7 +669,22 @@ public final class PlanController {
             time.setVisible(!time.getText().isBlank());
             time.setManaged(!time.getText().isBlank());
             title.setText(item.title());
-            completedBox.setSelected(item.completed());
+            completedButton.setText(item.completed() ? "已完成" : "标记完成");
+            completedButton.getStyleClass().remove("completed");
+            if (item.completed()) {
+                completedButton.getStyleClass().add("completed");
+            }
+            completedButton.setTooltip(new Tooltip(
+                    item.completed() ? "点击取消完成" : "点击标记完成"));
+            batchCheck.setVisible(planBatchMode);
+            batchCheck.setManaged(planBatchMode);
+            batchCheck.setSelected(planBatchMode && checkedPlanIds.contains(item.id()));
+            completedButton.setVisible(!planBatchMode);
+            completedButton.setManaged(!planBatchMode);
+            card.getStyleClass().remove("batch-selected");
+            if (planBatchMode && checkedPlanIds.contains(item.id())) {
+                card.getStyleClass().add("batch-selected");
+            }
             card.getStyleClass().remove("completed");
             if (item.completed()) {
                 card.getStyleClass().add("completed");

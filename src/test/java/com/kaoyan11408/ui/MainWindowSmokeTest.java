@@ -841,6 +841,162 @@ class MainWindowSmokeTest {
     }
 
     @Test
+    void planSelectionEnablesActionsAndCompletionToggleHasNoCheckbox(FxRobot robot) throws Exception {
+        LocalDate today = LocalDate.now();
+        String stamp = today + " 07:00:00";
+        executeSql("""
+                INSERT INTO study_plans (
+                    plan_date, subject, title, content, start_time, end_time,
+                    completed, completed_at, created_at, updated_at
+                ) VALUES
+                    ('%s','数学','第一条计划','','','',0,NULL,'%s','%s'),
+                    ('%s','英语','第二条计划','','','',0,NULL,'%s','%s')
+                """.formatted(today, stamp, stamp, today, stamp, stamp));
+        Button planNav = robot.lookup("#navPlanButton").queryButton();
+        robot.interact(planNav::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        ListView<StudyPlan> list = planList(robot);
+        assertThat(list.getItems()).hasSize(2);
+        assertThat(robot.lookup("#editPlanButton").queryButton().isDisabled()).isTrue();
+        assertThat(robot.lookup("#deletePlanButton").queryButton().isDisabled()).isTrue();
+        assertThat(robot.lookup(".plan-list .check-box").queryAll().stream()
+                .filter(Node::isVisible).toList()).isEmpty();
+        assertThat(robot.lookup(".plan-completed-toggle").queryAllAs(Button.class))
+                .hasSize(2).extracting(Button::getText).containsOnly("标记完成");
+
+        Button secondToggle = robot.lookup(".plan-completed-toggle")
+                .queryAllAs(Button.class).stream().toList().get(1);
+        robot.interact(secondToggle::fire);
+        WaitForAsyncUtils.waitFor(2, TimeUnit.SECONDS,
+                () -> scalar("SELECT COUNT(*) FROM study_plans "
+                        + "WHERE completed=1 AND title='第二条计划'") == 1);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(list.getSelectionModel().getSelectedItem().title()).isEqualTo("第二条计划");
+        assertThat(robot.lookup("#editPlanButton").queryButton().isDisabled()).isFalse();
+        assertThat(robot.lookup("#deletePlanButton").queryButton().isDisabled()).isFalse();
+        assertThat(robot.lookup(".plan-completed-toggle").queryAllAs(Button.class))
+                .extracting(Button::getText).containsExactly("标记完成", "已完成");
+        saveNodeSnapshot(robot.lookup("#root").query(), "phase8-plan-selected.png");
+
+        Button edit = robot.lookup("#editPlanButton").queryButton();
+        Platform.runLater(edit::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> !robot.lookup("#planTitleField").queryAll().isEmpty());
+        assertThat(robot.lookup("#planTitleField").queryAs(TextField.class).getText())
+                .isEqualTo("第二条计划");
+        Button cancel = robot.lookup("#planCancelButton").queryButton();
+        robot.interact(cancel::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> robot.lookup("#planTitleField").queryAll().isEmpty());
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(list.getSelectionModel().getSelectedItem().title()).isEqualTo("第二条计划");
+        assertThat(robot.lookup("#editPlanButton").queryButton().isDisabled()).isFalse();
+        assertThat(robot.lookup("#deletePlanButton").queryButton().isDisabled()).isFalse();
+    }
+
+    @Test
+    void planCardsCanBatchCompletePendingAndDeleteSelectedItems(FxRobot robot) throws Exception {
+        LocalDate today = LocalDate.now();
+        String stamp = today + " 07:00:00";
+        executeSql("""
+                INSERT INTO study_plans (
+                    plan_date, subject, title, content, start_time, end_time,
+                    completed, completed_at, created_at, updated_at
+                ) VALUES
+                    ('%s','数学','批量计划一','','','',0,NULL,'%s','%s'),
+                    ('%s','英语','批量计划二','','','',0,NULL,'%s','%s'),
+                    ('%s','408','批量计划三','','','',0,NULL,'%s','%s')
+                """.formatted(today, stamp, stamp, today, stamp, stamp, today, stamp, stamp));
+        Button planNav = robot.lookup("#navPlanButton").queryButton();
+        robot.interact(planNav::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#planBatchBar").query().isVisible()).isFalse();
+        ToggleButton batchMode = robot.lookup("#planBatchModeButton").queryAs(ToggleButton.class);
+        assertThat(batchMode.getText()).isEqualTo("批量操作");
+        assertThat(robot.lookup(".plan-list .batch-check").queryAllAs(CheckBox.class).stream()
+                .filter(Node::isVisible).toList()).isEmpty();
+
+        robot.interact(batchMode::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#planBatchBar").query().isVisible()).isTrue();
+        assertThat(batchMode.getText()).isEqualTo("退出批量");
+        assertThat(robot.lookup("#editPlanButton").queryButton().isDisabled()).isTrue();
+        assertThat(robot.lookup("#deletePlanButton").queryButton().isDisabled()).isTrue();
+        assertThat(robot.lookup("#batchCompleteButton").queryButton().isDisabled()).isTrue();
+        List<CheckBox> batchChecks = robot.lookup(".plan-list .batch-check")
+                .queryAllAs(CheckBox.class).stream().filter(Node::isVisible).toList();
+        assertThat(batchChecks).hasSize(3).allMatch(box -> !box.isSelected());
+        robot.interact(batchChecks.get(0)::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#selectedPlanCountLabel").queryAs(Label.class).getText())
+                .isEqualTo("已选 1 项");
+        assertThat(robot.lookup("#batchCompleteButton").queryButton().isDisabled()).isFalse();
+        robot.interact(() -> robot.lookup(".plan-list .batch-check")
+                .queryAllAs(CheckBox.class).stream().filter(Node::isVisible)
+                .toList().get(1).fire());
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#selectedPlanCountLabel").queryAs(Label.class).getText())
+                .isEqualTo("已选 2 项");
+        CheckBox selectAll = robot.lookup("#selectAllPlansBox").queryAs(CheckBox.class);
+        robot.interact(selectAll::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#selectedPlanCountLabel").queryAs(Label.class).getText())
+                .isEqualTo("已选 3 项");
+        robot.interact(() -> robot.lookup(".plan-list .batch-check")
+                .queryAllAs(CheckBox.class).stream().filter(Node::isVisible)
+                .toList().get(2).fire());
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#selectedPlanCountLabel").queryAs(Label.class).getText())
+                .isEqualTo("已选 2 项");
+
+        Button batchComplete = robot.lookup("#batchCompleteButton").queryButton();
+        robot.interact(batchComplete::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> scalar("SELECT COUNT(*) FROM study_plans "
+                        + "WHERE completed=1 AND completed_at IS NOT NULL") == 2);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#planBatchBar").query().isVisible()).isFalse();
+        assertThat(batchMode.getText()).isEqualTo("批量操作");
+        assertThat(robot.lookup(".plan-completed-toggle").queryAllAs(Button.class))
+                .extracting(Button::getText).containsExactly("已完成", "已完成", "标记完成");
+        saveNodeSnapshot(robot.lookup("#root").query(), "phase8-plan-batch-after-complete.png");
+
+        robot.interact(batchMode::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        robot.interact(robot.lookup("#selectAllPlansBox").queryAs(CheckBox.class)::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        Button batchPending = robot.lookup("#batchPendingButton").queryButton();
+        robot.interact(batchPending::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> scalar("SELECT COUNT(*) FROM study_plans WHERE completed=1") == 0);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup(".plan-completed-toggle").queryAllAs(Button.class))
+                .extracting(Button::getText).containsOnly("标记完成");
+
+        robot.interact(batchMode::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        robot.interact(robot.lookup("#selectAllPlansBox").queryAs(CheckBox.class)::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        saveNodeSnapshot(robot.lookup("#root").query(), "phase8-plan-batch-selected.png");
+        Button batchDelete = robot.lookup("#batchDeleteButton").queryButton();
+        Platform.runLater(batchDelete::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> !robot.lookup(".confirm-title").queryAll().isEmpty());
+        assertThat(robot.lookup(".confirm-title").queryAs(Label.class).getText())
+                .isEqualTo("删除选中的 3 项学习计划？");
+        WaitForAsyncUtils.waitFor(2, TimeUnit.SECONDS,
+                () -> !robot.lookup("#confirmDeleteButton").queryAll().isEmpty());
+        Button confirmDelete = robot.lookup("#confirmDeleteButton").queryButton();
+        robot.interact(confirmDelete::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> robot.lookup(".dialog-pane").queryAll().isEmpty());
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(planList(robot).getItems()).isEmpty();
+        assertThat(scalar("SELECT COUNT(*) FROM study_plans")).isZero();
+        assertThat(robot.lookup("#planBatchBar").query().isVisible()).isFalse();
+    }
+
+    @Test
     void studyPlanCanAttachViewAndRemovePastedImages(FxRobot robot) throws Exception {
         Button planNav = robot.lookup("#navPlanButton").queryButton();
         robot.interact(planNav::fire);
@@ -1090,8 +1246,8 @@ class MainWindowSmokeTest {
         Button planNav = robot.lookup("#navPlanButton").queryButton();
         robot.interact(planNav::fire);
         WaitForAsyncUtils.waitForFxEvents();
-        assertThat(robot.lookup(".plan-completed-check").queryAllAs(CheckBox.class))
-                .hasSize(2).allMatch(CheckBox::isSelected);
+        assertThat(robot.lookup(".plan-completed-toggle").queryAllAs(Button.class))
+                .hasSize(2).extracting(Button::getText).containsOnly("已完成");
     }
 
     @Test
