@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
 
@@ -50,7 +51,7 @@ class StudyPlanServiceTest {
         StudyPlan morning = service.create(
                 draft(TODAY, "408", "操作系统", "8:05", "9:05"));
         StudyPlan tomorrow = service.create(
-                draft(TODAY.plusDays(1), "政治", "选择题", "10:00", ""));
+                draft(TODAY.plusDays(1), "政治", "选择题", "10:00", "11:00"));
 
         List<StudyPlan> all = service.allPlans();
         assertThat(all).extracting(StudyPlan::title)
@@ -68,6 +69,18 @@ class StudyPlanServiceTest {
         assertThat(updated.createdAt()).isEqualTo(noTime.createdAt());
         assertThat(service.allPlans()).extracting(StudyPlan::title)
                 .containsExactly("操作系统", "晚上高数", "单词复习", "选择题");
+        assertThat(service.plansOn(TODAY)).extracting(StudyPlan::title)
+                .containsExactly("操作系统", "晚上高数", "单词复习");
+        assertThat(updated.completed()).isFalse();
+        assertThat(service.setCompleted(noTime.id(), true)).isTrue();
+        assertThat(service.plansOn(TODAY)).filteredOn(plan -> plan.id() == noTime.id())
+                .singleElement().extracting(StudyPlan::completed).isEqualTo(true);
+        assertThat(service.plansOn(TODAY)).filteredOn(plan -> plan.id() == noTime.id())
+                .singleElement().extracting(StudyPlan::completedAt)
+                .isEqualTo(LocalDateTime.of(2026, 12, 23, 9, 0));
+        StudyPlan completedUpdate = service.update(noTime.id(),
+                new StudyPlanDraft(TODAY, "英语", "单词复习", "新内容", "21:00", "21:30"));
+        assertThat(completedUpdate.completed()).isTrue();
 
         assertThat(service.delete(tomorrow.id())).isTrue();
         assertThat(service.allPlans()).hasSize(3);
@@ -90,6 +103,36 @@ class StudyPlanServiceTest {
         assertThatThrownBy(() -> service.create(
                 new StudyPlanDraft(TODAY, "数学", "标题", "内容", "10:00", "09:00")))
                 .isInstanceOf(ValidationException.class).hasMessageContaining("结束时间");
+        assertThatThrownBy(() -> service.create(
+                new StudyPlanDraft(TODAY, "数学", "标题", "内容", "10:00", "")))
+                .isInstanceOf(ValidationException.class).hasMessageContaining("同时设置");
         assertThat(service.allPlans()).isEmpty();
+    }
+
+    @Test
+    void overlappingTimesAreRejectedWhileAdjacentPlansAndLegacyConflictsAreHandled() {
+        StudyPlan morning = service.create(draft(TODAY, "数学", "早课", "08:00", "09:00"));
+        StudyPlan adjacent = service.create(draft(TODAY, "英语", "紧接", "09:00", "10:00"));
+        StudyPlan evening = service.create(draft(TODAY, "政治", "晚间", "19:00", "20:00"));
+
+        assertThat(service.conflictsByPlan(service.plansOn(TODAY))).isEmpty();
+        assertThatThrownBy(() -> service.create(
+                draft(TODAY, "408", "重叠课", "08:30", "09:30")))
+                .isInstanceOf(ValidationException.class)
+                .hasMessageContaining("重叠")
+                .hasMessageContaining("早课");
+        assertThatThrownBy(() -> service.update(evening.id(),
+                new StudyPlanDraft(TODAY, "政治", "晚间", "", "08:30", "09:30")))
+                .isInstanceOf(ValidationException.class)
+                .hasMessageContaining("重叠");
+
+        StudyPlan legacy = repository.insert(
+                new StudyPlanDraft(TODAY, "408", "旧冲突", "", "08:30", "09:30"),
+                LocalDateTime.now(CLOCK));
+        assertThat(service.conflictsByPlan(service.plansOn(TODAY)).get(morning.id()))
+                .extracting(StudyPlan::title).containsExactly("旧冲突");
+        assertThat(service.conflictsByPlan(service.plansOn(TODAY)).get(legacy.id()))
+                .extracting(StudyPlan::title).containsExactly("早课", "紧接");
+        assertThat(adjacent.startTime()).isEqualTo("09:00");
     }
 }

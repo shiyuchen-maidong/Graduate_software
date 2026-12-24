@@ -2,8 +2,10 @@ package com.kaoyan11408.ui;
 
 import com.kaoyan11408.AppContext;
 import com.kaoyan11408.db.DataAccessException;
+import com.kaoyan11408.repository.JdbcStatisticsRepository;
 import com.kaoyan11408.service.HolidayService;
 import com.kaoyan11408.service.HostCalendarService;
+import com.kaoyan11408.service.StatisticsService;
 import com.kaoyan11408.viewmodel.QuestionBankViewModel;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
@@ -27,6 +29,7 @@ import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid;
 import org.kordamp.ikonli.javafx.FontIcon;
 
 import java.io.IOException;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -62,11 +65,14 @@ public final class MainController {
     private Node historyView;
     private Node planView;
     private Node pomodoroView;
+    private Node statisticsView;
     private TodayController todayController;
     private ReviewController reviewController;
     private ReviewHistoryController historyController;
     private PlanController planController;
     private PomodoroController pomodoroController;
+    private StatisticsController statisticsController;
+    private StatisticsService statisticsService;
     private final Tooltip countdownTooltip = new Tooltip();
 
     public MainController(AppContext context) {
@@ -95,20 +101,32 @@ public final class MainController {
         HolidayService holidayService = HolidayService.loadDefault();
         todayController = new TodayController(
                 context.reviewService(), context.questionService(), context.appState(),
+                context.studyPlanService(), context.studyLogService(),
                 this::showReviewSession, this::showReviewHistory);
         todayView = loadView("/fxml/TodayView.fxml", todayController);
         reviewController = new ReviewController(
-                context.reviewService(), context.questionService(), context.appState(), this::showToday);
+                context.reviewService(), context.questionService(), context.appState(),
+                context.studyPlanService(), this::showToday);
         reviewView = loadView("/fxml/ReviewView.fxml", reviewController);
         historyController = new ReviewHistoryController(
-                context.reviewService(), context.questionService(), holidayService);
+                context.reviewService(), context.questionService(), holidayService,
+                context.studyPlanService());
         historyView = loadView("/fxml/ReviewHistoryView.fxml", historyController);
         planController = new PlanController(context.studyPlanService(), holidayService,
                 new HostCalendarService(context.settingsRepository()));
         planView = loadView("/fxml/PlanView.fxml", planController);
         pomodoroController = new PomodoroController(context.studyLogService());
         pomodoroView = loadView("/fxml/PomodoroView.fxml", pomodoroController);
-        context.appState().revisionProperty().addListener((obs, oldValue, newValue) -> refreshCountdown());
+        statisticsService = new StatisticsService(
+                new JdbcStatisticsRepository(context.database()), Clock.systemDefaultZone());
+        statisticsController = new StatisticsController(
+                statisticsService, context.studyPlanService(), context.settingsRepository());
+        statisticsView = loadView("/fxml/StatisticsView.fxml", statisticsController);
+        context.appState().revisionProperty().addListener((obs, oldValue, newValue) -> {
+            refreshCountdown();
+            recordStatisticsSnapshot();
+        });
+        recordStatisticsSnapshot();
         refreshCountdown();
         showQuestionBank();
     }
@@ -225,10 +243,16 @@ public final class MainController {
 
     @FXML
     private void showStats() {
-        setActive(navStatsButton, "统计", placeholder(
-                "统计",
-                "统计页将在后续阶段接入。"
-        ));
+        statisticsController.refresh();
+        setActive(navStatsButton, "统计", statisticsView);
+    }
+
+    private void recordStatisticsSnapshot() {
+        try {
+            statisticsService.recordTodaySnapshot();
+        } catch (DataAccessException ignored) {
+            // 统计快照失败不应影响其他主流程；进入统计页时会再次尝试。
+        }
     }
 
     private static Node placeholder(String title, String text) {

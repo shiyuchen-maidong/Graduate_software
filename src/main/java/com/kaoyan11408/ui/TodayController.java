@@ -6,6 +6,8 @@ import com.kaoyan11408.model.ReviewLogDetail;
 import com.kaoyan11408.service.AppState;
 import com.kaoyan11408.service.QuestionService;
 import com.kaoyan11408.service.ReviewService;
+import com.kaoyan11408.service.StudyPlanService;
+import com.kaoyan11408.service.StudyLogService;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.fxml.FXML;
@@ -36,6 +38,8 @@ public final class TodayController {
     private final ReviewService reviewService;
     private final QuestionService questionService;
     private final AppState appState;
+    private final StudyPlanService planService;
+    private final StudyLogService studyLogService;
     private final Runnable startReview;
     private final Runnable openHistory;
     private final ObservableList<Question> dueItems = FXCollections.observableArrayList();
@@ -66,12 +70,20 @@ public final class TodayController {
     private ListView<Question> dueList;
     @FXML
     private ListView<ReviewLogDetail> reviewedList;
+    @FXML
+    private TodayPlanProgressPane todayPlanProgress;
+    @FXML
+    private Label todayStudySummaryLabel;
 
     public TodayController(ReviewService reviewService, QuestionService questionService,
-                           AppState appState, Runnable startReview, Runnable openHistory) {
+                           AppState appState, StudyPlanService planService,
+                           StudyLogService studyLogService,
+                           Runnable startReview, Runnable openHistory) {
         this.reviewService = reviewService;
         this.questionService = questionService;
         this.appState = appState;
+        this.planService = planService;
+        this.studyLogService = studyLogService;
         this.startReview = startReview;
         this.openHistory = openHistory;
     }
@@ -86,12 +98,14 @@ public final class TodayController {
         reviewedCard.setPickOnBounds(true);
         dueCard.setOnMouseClicked(event -> selectMode(ListMode.DUE));
         reviewedCard.setOnMouseClicked(event -> selectMode(ListMode.REVIEWED));
+        todayPlanProgress.configure(planService);
         appState.revisionProperty().addListener((obs, oldValue, newValue) -> refresh());
         refresh();
     }
 
     public void refresh() {
         LocalDate today = reviewService.today();
+        todayPlanProgress.refresh();
         dateLabel.setText(today.format(DATE_FORMAT));
         List<Question> due = reviewService.dueQuestions();
         dueItems.setAll(due);
@@ -100,7 +114,25 @@ public final class TodayController {
         dueCountLabel.setText(Integer.toString(due.size()));
         reviewedCountLabel.setText(Integer.toString(reviewed.size()));
         startReviewButton.setDisable(due.isEmpty());
+        refreshStudySummary();
         applyMode();
+    }
+
+    private void refreshStudySummary() {
+        todayStudySummaryLabel.setText("今日打卡 " + studyLogService.sessionsToday()
+                + " 次 · " + studyLogService.totalMinutesToday() + " 分钟");
+    }
+
+    @FXML
+    private void handleCheckIn() {
+        List<String> styles = todayRoot.getScene() == null
+                ? List.of() : List.copyOf(todayRoot.getScene().getStylesheets());
+        boolean saved = StudyCheckInDialog.show(
+                todayRoot.getScene() == null ? null : todayRoot.getScene().getWindow(),
+                studyLogService, styles);
+        if (saved) {
+            refreshStudySummary();
+        }
     }
 
     private void selectMode(ListMode mode) {

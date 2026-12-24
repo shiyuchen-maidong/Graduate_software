@@ -2,10 +2,13 @@ package com.kaoyan11408.ui;
 
 import com.kaoyan11408.db.DataAccessException;
 import com.kaoyan11408.model.CalendarEvent;
+import com.kaoyan11408.model.QuestionImage;
 import com.kaoyan11408.model.StudyPlan;
+import com.kaoyan11408.model.StudyPlanImage;
 import com.kaoyan11408.service.HostCalendarService;
 import com.kaoyan11408.service.HolidayService;
 import com.kaoyan11408.service.StudyPlanService;
+import com.kaoyan11408.service.ValidationException;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
@@ -13,13 +16,19 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.fxml.FXML;
 import javafx.geometry.Pos;
+import javafx.scene.Cursor;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.Tooltip;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -28,6 +37,7 @@ import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 import javafx.util.Duration;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -60,6 +70,8 @@ public final class PlanController {
             FXCollections.observableArrayList();
     private List<StudyPlan> allPlans = List.of();
     private Map<LocalDate, List<CalendarEvent>> hostEventsByDate = Map.of();
+    private Map<Long, List<StudyPlanImage>> imagesByPlan = Map.of();
+    private Map<Long, List<StudyPlan>> conflictsByPlan = Map.of();
     private Path observedHostCalendar;
     private long observedModified = -1;
     private long observedSize = -1;
@@ -124,6 +136,11 @@ public final class PlanController {
 
     public void refresh() {
         allPlans = planService.allPlans();
+        Map<Long, List<StudyPlanImage>> loadedImages = new HashMap<>();
+        for (StudyPlan plan : allPlans) {
+            loadedImages.put(plan.id(), planService.images(plan.id()));
+        }
+        imagesByPlan = loadedImages;
         reloadHostCalendarForMonth(false);
         rebuildCalendar();
         loadSelectedDay();
@@ -163,6 +180,7 @@ public final class PlanController {
         plansForDay.setAll(allPlans.stream()
                 .filter(plan -> plan.planDate().equals(selectedDate))
                 .toList());
+        conflictsByPlan = planService.conflictsByPlan(plansForDay);
         List<CalendarEvent> dayEvents = hostEventsByDate.getOrDefault(selectedDate, List.of());
         hostEventsForDay.setAll(dayEvents);
         boolean showHostEvents = !dayEvents.isEmpty();
@@ -435,19 +453,37 @@ public final class PlanController {
         private final Region spacer = new Region();
         private final Label title = new Label();
         private final Label content = new Label();
+        private final CheckBox completedBox = new CheckBox();
+        private final Label conflictLabel = new Label("时间冲突");
+        private final FlowPane imagePane = new FlowPane(8.0, 6.0);
 
         private PlanCell() {
             card.getStyleClass().add("plan-card");
             subject.getStyleClass().addAll("badge", "subject-badge");
             time.getStyleClass().add("plan-time");
+            completedBox.getStyleClass().add("plan-completed-check");
+            completedBox.setFocusTraversable(false);
+            completedBox.setOnMouseClicked(MouseEvent::consume);
+            completedBox.setOnAction(event -> {
+                StudyPlan item = getItem();
+                if (item != null) {
+                    togglePlanCompleted(item, completedBox.isSelected());
+                }
+            });
+            conflictLabel.getStyleClass().add("plan-conflict-badge");
+            conflictLabel.setVisible(false);
+            conflictLabel.setManaged(false);
             HBox.setHgrow(spacer, Priority.ALWAYS);
             top.setAlignment(Pos.CENTER_LEFT);
-            top.getChildren().addAll(subject, spacer, time);
+            top.getChildren().addAll(completedBox, subject, conflictLabel, spacer, time);
             title.getStyleClass().add("plan-title");
             title.setWrapText(true);
             content.getStyleClass().add("plan-content");
             content.setWrapText(true);
-            card.getChildren().addAll(top, title, content);
+            imagePane.getStyleClass().add("plan-image-strip");
+            imagePane.setVisible(false);
+            imagePane.setManaged(false);
+            card.getChildren().addAll(top, title, content, imagePane);
             setOnMouseClicked(event -> {
                 if (event.getClickCount() == 2 && !isEmpty() && getItem() != null) {
                     openEdit(getItem());
@@ -467,11 +503,64 @@ public final class PlanController {
             time.setVisible(!time.getText().isBlank());
             time.setManaged(!time.getText().isBlank());
             title.setText(item.title());
+            completedBox.setSelected(item.completed());
+            card.getStyleClass().remove("completed");
+            if (item.completed()) {
+                card.getStyleClass().add("completed");
+            }
+            List<StudyPlan> conflicts = conflictsByPlan.getOrDefault(item.id(), List.of());
+            boolean conflictsExist = !conflicts.isEmpty();
+            conflictLabel.setVisible(conflictsExist);
+            conflictLabel.setManaged(conflictsExist);
+            if (conflictsExist) {
+                conflictLabel.setTooltip(new Tooltip("与以下计划时间重叠：" + conflicts.stream()
+                        .map(StudyPlan::title).reduce((left, right) -> left + "、" + right)
+                        .orElse("")));
+            }
             boolean hasContent = item.content() != null && !item.content().isBlank();
             content.setText(hasContent ? item.content() : "");
             content.setVisible(hasContent);
             content.setManaged(hasContent);
+            imagePane.getChildren().clear();
+            List<StudyPlanImage> images = imagesByPlan.getOrDefault(item.id(), List.of());
+            boolean hasImages = !images.isEmpty();
+            imagePane.setVisible(hasImages);
+            imagePane.setManaged(hasImages);
+            for (int i = 0; i < images.size(); i++) {
+                StudyPlanImage stored = images.get(i);
+                ImageView preview = new ImageView(
+                        new Image(new ByteArrayInputStream(stored.data())));
+                preview.setFitWidth(82.0);
+                preview.setFitHeight(58.0);
+                preview.setPreserveRatio(true);
+                preview.setSmooth(true);
+                preview.setCursor(Cursor.HAND);
+                preview.getStyleClass().add("plan-image-thumb");
+                Tooltip.install(preview, new Tooltip("点击查看图片"));
+                int index = i;
+                preview.setOnMouseClicked(event -> openPlanImages(images, index));
+                imagePane.getChildren().add(preview);
+            }
             setGraphic(card);
+        }
+    }
+
+    private void openPlanImages(List<StudyPlanImage> images, int index) {
+        List<QuestionImage> viewerImages = images.stream()
+                .map(StudyPlanImage::asQuestionImage)
+                .toList();
+        ImageViewer.showAll(
+                planRoot.getScene() == null ? null : planRoot.getScene().getWindow(),
+                viewerImages, index, stylesheets());
+    }
+
+    private void togglePlanCompleted(StudyPlan plan, boolean completed) {
+        try {
+            planService.setCompleted(plan.id(), completed);
+            refresh();
+        } catch (ValidationException | DataAccessException e) {
+            showError(e.getMessage());
+            refresh();
         }
     }
 

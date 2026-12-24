@@ -1,11 +1,14 @@
 package com.kaoyan11408.ui;
 
 import com.kaoyan11408.db.DataAccessException;
+import com.kaoyan11408.model.ImageAttachment;
+import com.kaoyan11408.model.NewImage;
 import com.kaoyan11408.model.StudyPlan;
 import com.kaoyan11408.model.StudyPlanDraft;
 import com.kaoyan11408.service.StudyConstants;
 import com.kaoyan11408.service.StudyPlanService;
 import com.kaoyan11408.service.ValidationException;
+import com.kaoyan11408.util.ImageSupport;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -17,17 +20,27 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import javafx.scene.input.Clipboard;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.IOException;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
-/** 学习计划的新增/编辑弹窗：日期、科目、事件、内容、可选时间段。 */
+/** 学习计划的新增/编辑弹窗：日期、科目、事件、内容、时间段和图片。 */
 public final class StudyPlanDialog {
     private StudyPlanDialog() {
     }
@@ -77,6 +90,75 @@ public final class StudyPlanDialog {
         status.setId("planStatusLabel");
         status.getStyleClass().add("status-label");
         status.setWrapText(true);
+
+        List<ImageAttachment> attachments = new ArrayList<>();
+        if (existing != null) {
+            for (var image : service.images(existing.id())) {
+                attachments.add(new ImageAttachment(image.id(), image.originalName(),
+                        image.mediaType(), image.data(), image.width(), image.height()));
+            }
+        }
+        FlowPane imagePane = new FlowPane(8.0, 8.0);
+        imagePane.setId("planImagePane");
+        imagePane.getStyleClass().add("plan-image-pane");
+        Runnable refreshImages = () -> refreshImages(imagePane, attachments);
+        refreshImages.run();
+
+        Button addImage = new Button("添加图片");
+        addImage.setId("planAddImageButton");
+        addImage.getStyleClass().add("secondary-button");
+        addImage.setOnAction(event -> {
+            FileChooser chooser = new FileChooser();
+            chooser.setTitle("选择学习计划图片");
+            chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(
+                    "图片文件", "*.png", "*.jpg", "*.jpeg", "*.gif", "*.bmp"));
+            List<File> files = chooser.showOpenMultipleDialog(stage);
+            if (files == null) {
+                return;
+            }
+            for (File file : files) {
+                if (attachments.size() >= StudyPlanService.MAX_IMAGES) {
+                    setError(status, "每个学习计划最多添加 " + StudyPlanService.MAX_IMAGES + " 张图片");
+                    break;
+                }
+                try {
+                    NewImage loaded = ImageSupport.loadFile(file.toPath());
+                    attachments.add(new ImageAttachment(null, loaded.originalName(),
+                            loaded.mediaType(), loaded.data(), loaded.width(), loaded.height()));
+                } catch (IOException e) {
+                    setError(status, e.getMessage());
+                    break;
+                }
+            }
+            refreshImages.run();
+        });
+        Button pasteImage = new Button("粘贴图片");
+        pasteImage.setId("planPasteImageButton");
+        pasteImage.getStyleClass().add("secondary-button");
+        pasteImage.setOnAction(event -> {
+            if (attachments.size() >= StudyPlanService.MAX_IMAGES) {
+                setError(status, "每个学习计划最多添加 " + StudyPlanService.MAX_IMAGES + " 张图片");
+                return;
+            }
+            try {
+                Optional<NewImage> pasted = ImageSupport.fromClipboard(Clipboard.getSystemClipboard());
+                if (pasted.isPresent()) {
+                    NewImage image = pasted.get();
+                    attachments.add(new ImageAttachment(null, image.originalName(),
+                            image.mediaType(), image.data(), image.width(), image.height()));
+                    refreshImages.run();
+                }
+            } catch (IOException e) {
+                setError(status, e.getMessage());
+            }
+        });
+        HBox imageButtons = new HBox(8.0, addImage, pasteImage);
+        Label imageTitle = new Label("学习图片");
+        imageTitle.getStyleClass().add("field-label");
+        VBox imageBox = new VBox(5.0, imageTitle, imageButtons, imagePane);
+        imagePane.setVisible(!attachments.isEmpty());
+        imagePane.setManaged(!attachments.isEmpty());
+
         Button cancel = new Button("取消");
         cancel.setId("planCancelButton");
         cancel.getStyleClass().add("secondary-button");
@@ -97,29 +179,61 @@ public final class StudyPlanDialog {
                         datePicker.getValue(), subjectBox.getValue(), titleField.getText(),
                         contentArea.getText(), startBox.getValue(), endBox.getValue()
                 );
+                List<NewImage> images = attachments.stream()
+                        .map(ImageAttachment::asNewImage).toList();
                 saved[0] = existing == null
-                        ? service.create(draft)
-                        : service.update(existing.id(), draft);
+                        ? service.create(draft, images)
+                        : service.update(existing.id(), draft, images);
                 stage.close();
             } catch (ValidationException | DataAccessException e) {
-                status.setText(e.getMessage());
-                status.getStyleClass().removeAll("status-error", "status-ok");
-                status.getStyleClass().add("status-error");
+                setError(status, e.getMessage());
             }
         });
 
-        VBox root = new VBox(12, firstRow, titleBox, contentBox, timeRow, buttons);
+        VBox root = new VBox(12, firstRow, titleBox, contentBox, timeRow, imageBox, buttons);
         root.getStyleClass().add("plan-editor-root");
         root.setPadding(new Insets(22, 24, 20, 24));
-        Scene scene = new Scene(root, 600, 500);
+        Scene scene = new Scene(root, 620, 640);
         if (stylesheets != null) {
             scene.getStylesheets().addAll(stylesheets);
         }
         stage.setScene(scene);
-        stage.setMinWidth(520);
-        stage.setMinHeight(430);
+        stage.setMinWidth(540);
+        stage.setMinHeight(520);
         ChildWindowSupport.showAndWait(stage);
         return saved[0];
+    }
+
+    private static void refreshImages(FlowPane imagePane, List<ImageAttachment> attachments) {
+        imagePane.getChildren().clear();
+        for (int i = 0; i < attachments.size(); i++) {
+            ImageAttachment attachment = attachments.get(i);
+            ImageView preview = new ImageView(new Image(new ByteArrayInputStream(attachment.data())));
+            preview.setFitWidth(88.0);
+            preview.setFitHeight(66.0);
+            preview.setPreserveRatio(true);
+            preview.setSmooth(true);
+            preview.getStyleClass().add("plan-image-preview");
+            Button remove = new Button("移除");
+            remove.getStyleClass().add("plan-image-remove");
+            remove.setId("planImageRemove-" + i);
+            int index = i;
+            remove.setOnAction(event -> {
+                attachments.remove(index);
+                refreshImages(imagePane, attachments);
+            });
+            VBox item = new VBox(3.0, preview, remove);
+            item.setAlignment(Pos.CENTER);
+            imagePane.getChildren().add(item);
+        }
+        imagePane.setVisible(!attachments.isEmpty());
+        imagePane.setManaged(!attachments.isEmpty());
+    }
+
+    private static void setError(Label status, String message) {
+        status.setText(message == null ? "图片处理失败" : message);
+        status.getStyleClass().removeAll("status-error", "status-ok");
+        status.getStyleClass().add("status-error");
     }
 
     private static VBox field(String label, javafx.scene.Node input) {

@@ -66,8 +66,8 @@ public final class PomodoroController {
     }
 
     public void refreshTodayStats() {
-        todayFocusLabel.setText("今日专注 " + studyLogService.totalMinutesToday()
-                + " 分钟 · " + studyLogService.sessionsToday() + " 个番茄");
+        todayFocusLabel.setText("今日专注 " + studyLogService.focusMinutesToday()
+                + " 分钟 · " + studyLogService.focusSessionsToday() + " 个番茄");
     }
 
     @FXML

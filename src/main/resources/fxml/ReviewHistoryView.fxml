@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<?import com.kaoyan11408.ui.TodayPlanProgressPane?>
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ListView?>
+<?import javafx.scene.control.ScrollPane?>
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.GridPane?>
 <?import javafx.scene.layout.HBox?>
@@ -23,15 +25,20 @@
         </HBox>
     </top>
     <center>
-        <VBox spacing="14.0">
-            <VBox styleClass="history-card">
-                <GridPane fx:id="reviewCalendarGrid" hgap="6.0" vgap="6.0"
-                          styleClass="history-calendar"/>
+        <ScrollPane fx:id="historyScroll" fitToWidth="true" hbarPolicy="NEVER"
+                    vbarPolicy="AS_NEEDED" styleClass="review-history-scroll">
+            <VBox spacing="14.0">
+                <VBox styleClass="history-card">
+                    <GridPane fx:id="reviewCalendarGrid" hgap="6.0" vgap="6.0"
+                              styleClass="history-calendar"/>
+                </VBox>
+                <TodayPlanProgressPane fx:id="reviewPlanProgress"/>
+                <VBox spacing="10.0" styleClass="history-card">
+                    <Label fx:id="historyDetailTitle" styleClass="history-detail-title"/>
+                    <ListView fx:id="historyList" prefHeight="240.0" minHeight="180.0"
+                              styleClass="history-list"/>
+                </VBox>
             </VBox>
-            <VBox spacing="10.0" VBox.vgrow="ALWAYS" styleClass="history-card">
-                <Label fx:id="historyDetailTitle" styleClass="history-detail-title"/>
-                <ListView fx:id="historyList" VBox.vgrow="ALWAYS" styleClass="history-list"/>
-            </VBox>
-        </VBox>
+        </ScrollPane>
     </center>
 </BorderPane>

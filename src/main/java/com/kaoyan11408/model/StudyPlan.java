@@ -12,6 +12,8 @@ public record StudyPlan(
         String content,
         String startTime,
         String endTime,
+        boolean completed,
+        LocalDateTime completedAt,
         LocalDateTime createdAt,
         LocalDateTime updatedAt
 ) {

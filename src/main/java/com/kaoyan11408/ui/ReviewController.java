@@ -8,6 +8,7 @@ import com.kaoyan11408.model.QuestionImage;
 import com.kaoyan11408.service.AppState;
 import com.kaoyan11408.service.QuestionService;
 import com.kaoyan11408.service.ReviewService;
+import com.kaoyan11408.service.StudyPlanService;
 import com.kaoyan11408.service.ValidationException;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -18,6 +19,8 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tooltip;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.BorderPane;
@@ -32,6 +35,7 @@ public final class ReviewController {
     private final ReviewService reviewService;
     private final QuestionService questionService;
     private final AppState appState;
+    private final StudyPlanService planService;
     private final Runnable backToToday;
     private final ObservableList<Question> queue = FXCollections.observableArrayList();
 
@@ -80,17 +84,25 @@ public final class ReviewController {
     @FXML
     private Button skilledButton;
     @FXML
+    private ToggleButton correctToggle;
+    @FXML
+    private ToggleButton wrongToggle;
+    @FXML
     private VBox finishedPane;
     @FXML
     private Label finishedTitle;
     @FXML
     private Label finishedText;
+    @FXML
+    private TodayPlanProgressPane reviewPlanProgress;
 
     public ReviewController(ReviewService reviewService, QuestionService questionService,
-                            AppState appState, Runnable backToToday) {
+                            AppState appState, StudyPlanService planService,
+                            Runnable backToToday) {
         this.reviewService = reviewService;
         this.questionService = questionService;
         this.appState = appState;
+        this.planService = planService;
         this.backToToday = backToToday;
     }
 
@@ -101,9 +113,19 @@ public final class ReviewController {
         againButton.getStyleClass().add("rating-again");
         barelyButton.getStyleClass().add("rating-barely");
         skilledButton.getStyleClass().add("rating-skilled");
+        ToggleGroup correctnessGroup = new ToggleGroup();
+        correctToggle.getStyleClass().add("correct");
+        wrongToggle.getStyleClass().add("wrong");
+        correctToggle.setToggleGroup(correctnessGroup);
+        wrongToggle.setToggleGroup(correctnessGroup);
+        correctnessGroup.selectedToggleProperty().addListener(
+                (obs, oldValue, newValue) -> updateRatingAvailability());
+        reviewPlanProgress.configure(planService);
+        updateRatingAvailability();
     }
 
     public void refresh() {
+        reviewPlanProgress.refresh();
         queue.setAll(reviewService.dueQuestions());
         sessionTotal = queue.size();
         sessionReviewed = 0;
@@ -125,6 +147,8 @@ public final class ReviewController {
         finishedPane.setVisible(false);
         finishedPane.setManaged(false);
         answerShown = false;
+        correctToggle.setSelected(false);
+        wrongToggle.setSelected(false);
         answerContent.setVisible(false);
         answerContent.setManaged(false);
         revealAnswerButton.setText("显示答案");
@@ -165,12 +189,14 @@ public final class ReviewController {
         skilledButton.setText("熟练 · "
                 + reviewService.scheduleFor(current, MasteryLevel.SKILLED).intervalDays() + " 天后");
         contentScroll.setVvalue(0);
+        updateRatingAvailability();
     }
 
     private void showFinished() {
         current = null;
         currentAnswer = null;
         progressLabel.setText("");
+        updateRatingAvailability();
         contentScroll.setVisible(false);
         contentScroll.setManaged(false);
         finishedPane.setVisible(true);
@@ -265,8 +291,14 @@ public final class ReviewController {
         if (current == null) {
             return;
         }
+        Boolean isCorrect = correctToggle.isSelected() ? Boolean.TRUE
+                : wrongToggle.isSelected() ? Boolean.FALSE : null;
+        if (isCorrect == null) {
+            updateRatingAvailability();
+            return;
+        }
         try {
-            reviewService.review(current.id(), result);
+            reviewService.review(current.id(), result, isCorrect);
             sessionReviewed++;
             queue.removeFirst();
             appState.markDataChanged();
@@ -276,6 +308,14 @@ public final class ReviewController {
             showError(e.getMessage());
             refresh();
         }
+    }
+
+    private void updateRatingAvailability() {
+        boolean canRate = current != null
+                && (correctToggle.isSelected() || wrongToggle.isSelected());
+        againButton.setDisable(!canRate);
+        barelyButton.setDisable(!canRate);
+        skilledButton.setDisable(!canRate);
     }
 
     @FXML

@@ -2,8 +2,10 @@ package com.kaoyan11408.repository;
 
 import com.kaoyan11408.db.DataAccessException;
 import com.kaoyan11408.db.Database;
+import com.kaoyan11408.model.NewImage;
 import com.kaoyan11408.model.StudyPlan;
 import com.kaoyan11408.model.StudyPlanDraft;
+import com.kaoyan11408.model.StudyPlanImage;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -84,7 +86,7 @@ public final class JdbcStudyPlanRepository implements StudyPlanRepository {
                 }
                 return new StudyPlan(keys.getLong(1), draft.planDate(), draft.subject(),
                         draft.title(), draft.content(), draft.startTime(), draft.endTime(),
-                        createdAt, createdAt);
+                        false, null, createdAt, createdAt);
             }
         } catch (SQLException e) {
             throw new DataAccessException("保存学习计划失败：" + e.getMessage(), e);
@@ -127,6 +129,106 @@ public final class JdbcStudyPlanRepository implements StudyPlanRepository {
         }
     }
 
+    @Override
+    public boolean setCompleted(long id, boolean completed, LocalDateTime completedAt,
+                                LocalDateTime updatedAt) {
+        try (Connection connection = database.open();
+             PreparedStatement statement = connection.prepareStatement("""
+                     UPDATE study_plans
+                     SET completed = ?, completed_at = ?, updated_at = ?
+                     WHERE id = ?
+                     """)) {
+            statement.setInt(1, completed ? 1 : 0);
+            if (completedAt == null) {
+                statement.setNull(2, java.sql.Types.VARCHAR);
+            } else {
+                statement.setString(2, completedAt.format(Database.TIMESTAMP_FORMAT));
+            }
+            statement.setString(3, updatedAt.format(Database.TIMESTAMP_FORMAT));
+            statement.setLong(4, id);
+            return statement.executeUpdate() > 0;
+        } catch (SQLException e) {
+            throw new DataAccessException("更新学习计划完成状态失败：" + e.getMessage(), e);
+        }
+    }
+
+    @Override
+    public List<StudyPlanImage> findImages(long planId) {
+        try (Connection connection = database.open();
+             PreparedStatement statement = connection.prepareStatement("""
+                     SELECT * FROM study_plan_images
+                     WHERE plan_id = ?
+                     ORDER BY sort_order ASC, id ASC
+                     """)) {
+            statement.setLong(1, planId);
+            List<StudyPlanImage> images = new ArrayList<>();
+            try (ResultSet rows = statement.executeQuery()) {
+                while (rows.next()) {
+                    images.add(new StudyPlanImage(
+                            rows.getLong("id"),
+                            rows.getLong("plan_id"),
+                            rows.getString("original_name"),
+                            rows.getString("media_type"),
+                            rows.getBytes("image_data"),
+                            rows.getInt("width"),
+                            rows.getInt("height"),
+                            rows.getInt("sort_order"),
+                            LocalDateTime.parse(rows.getString("created_at"),
+                                    Database.TIMESTAMP_FORMAT)
+                    ));
+                }
+            }
+            return images;
+        } catch (SQLException e) {
+            throw new DataAccessException("读取学习计划图片失败：" + e.getMessage(), e);
+        }
+    }
+
+    @Override
+    public void replaceImages(long planId, List<NewImage> images, LocalDateTime createdAt) {
+        try (Connection connection = database.open()) {
+            connection.setAutoCommit(false);
+            try (PreparedStatement delete = connection.prepareStatement(
+                    "DELETE FROM study_plan_images WHERE plan_id = ?");
+                 PreparedStatement insert = connection.prepareStatement("""
+                         INSERT INTO study_plan_images (
+                             plan_id, original_name, media_type, image_data,
+                             width, height, sort_order, created_at
+                         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                         """)) {
+                delete.setLong(1, planId);
+                delete.executeUpdate();
+                int order = 0;
+                for (NewImage image : images) {
+                    insert.setLong(1, planId);
+                    insert.setString(2, image.originalName() == null ? "" : image.originalName());
+                    insert.setString(3, image.mediaType() == null ? "" : image.mediaType());
+                    insert.setBytes(4, image.data());
+                    insert.setInt(5, image.width());
+                    insert.setInt(6, image.height());
+                    insert.setInt(7, order++);
+                    insert.setString(8, createdAt.format(Database.TIMESTAMP_FORMAT));
+                    insert.addBatch();
+                }
+                insert.executeBatch();
+                connection.commit();
+            } catch (SQLException | RuntimeException e) {
+                rollbackQuietly(connection, e);
+                throw e;
+            }
+        } catch (SQLException e) {
+            throw new DataAccessException("保存学习计划图片失败：" + e.getMessage(), e);
+        }
+    }
+
+    private static void rollbackQuietly(Connection connection, Exception original) {
+        try {
+            connection.rollback();
+        } catch (SQLException rollbackError) {
+            original.addSuppressed(rollbackError);
+        }
+    }
+
     private static StudyPlan mapRow(ResultSet row) throws SQLException {
         return new StudyPlan(
                 row.getLong("id"),
@@ -136,6 +238,9 @@ public final class JdbcStudyPlanRepository implements StudyPlanRepository {
                 row.getString("content"),
                 row.getString("start_time"),
                 row.getString("end_time"),
+                row.getInt("completed") != 0,
+                row.getString("completed_at") == null ? null
+                        : LocalDateTime.parse(row.getString("completed_at"), Database.TIMESTAMP_FORMAT),
                 LocalDateTime.parse(row.getString("created_at"), Database.TIMESTAMP_FORMAT),
                 LocalDateTime.parse(row.getString("updated_at"), Database.TIMESTAMP_FORMAT)
         );

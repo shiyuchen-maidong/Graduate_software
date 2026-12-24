@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<?import com.kaoyan11408.ui.TodayPlanProgressPane?>
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ListView?>
@@ -16,7 +17,10 @@
                 <VBox spacing="3.0">
                     <Label fx:id="dateLabel" styleClass="today-date"/>
                 </VBox>
+                <Label fx:id="todayStudySummaryLabel" styleClass="today-study-summary"/>
                 <Region HBox.hgrow="ALWAYS"/>
+                <Button fx:id="checkInButton" onAction="#handleCheckIn" text="打卡"
+                        styleClass="secondary-button"/>
                 <Button fx:id="historyButton" onAction="#handleHistory" text="复习记录"
                         styleClass="secondary-button"/>
                 <Button fx:id="startReviewButton" onAction="#handleStartReview" text="开始复习"
@@ -36,6 +40,7 @@
     </top>
     <center>
         <VBox spacing="10.0">
+            <TodayPlanProgressPane fx:id="todayPlanProgress"/>
             <Label fx:id="listTitleLabel" text="待复习错题" styleClass="today-section-title"/>
             <StackPane VBox.vgrow="ALWAYS">
                 <ListView fx:id="dueList" styleClass="question-list"/>

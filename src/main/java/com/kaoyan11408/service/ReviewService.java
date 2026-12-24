@@ -53,7 +53,7 @@ public final class ReviewService {
     }
 
     /** 提交本次复习结果，返回更新后的错题。 */
-    public Question review(long questionId, MasteryLevel result) {
+    public Question review(long questionId, MasteryLevel result, boolean isCorrect) {
         Objects.requireNonNull(result, "复习结果不能为空");
         Question existing = repository.findById(questionId)
                 .orElseThrow(() -> new ValidationException("错题不存在或已被删除"));
@@ -61,7 +61,7 @@ public final class ReviewService {
                 result, existing.proficiencyStep(), today());
         LocalDateTime reviewedAt = LocalDateTime.now(clock).withNano(0);
         repository.recordReview(
-                questionId, result, schedule.newStep(), schedule.intervalDays(),
+                questionId, result, isCorrect, schedule.newStep(), schedule.intervalDays(),
                 schedule.nextReviewAt(), reviewedAt, ""
         );
         return new Question(
