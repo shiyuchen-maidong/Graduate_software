@@ -1345,22 +1345,19 @@
     -fx-padding: 0 0 0 6px;
 }
 
-.today-plan-check .box,
-.plan-completed-check .box {
+.today-plan-check .box {
     -fx-background-color: #fffdf8;
     -fx-border-color: #bfae8f;
     -fx-border-radius: 4px;
     -fx-background-radius: 4px;
 }
 
-.today-plan-check:selected .box,
-.plan-completed-check:selected .box {
+.today-plan-check:selected .box {
     -fx-background-color: #2f6f73;
     -fx-border-color: #2f6f73;
 }
 
-.today-plan-check:selected .mark,
-.plan-completed-check:selected .mark {
+.today-plan-check:selected .mark {
     -fx-background-color: #fffdf8;
 }
 
@@ -1422,6 +1419,10 @@
     -fx-padding: 0;
 }
 
+.plan-list .list-cell:selected {
+    -fx-background-color: transparent;
+}
+
 .plan-card {
     -fx-background-color: #faf6ea;
     -fx-background-radius: 10px;
@@ -1435,8 +1436,48 @@
     -fx-border-color: #ccd9c0;
 }
 
+.plan-list .list-cell:selected .plan-card {
+    -fx-border-color: #2f6f73;
+    -fx-border-width: 1.6px;
+    -fx-background-color: #f5f3e7;
+}
+
+.plan-list .list-cell:selected .plan-card.completed {
+    -fx-background-color: #eaf2df;
+    -fx-border-color: #2f6f73;
+}
+
+.plan-card.batch-selected {
+    -fx-border-color: #2f6f73;
+    -fx-border-width: 1.6px;
+    -fx-background-color: #f5f3e7;
+}
+
+.plan-card.completed.batch-selected {
+    -fx-background-color: #eaf2df;
+    -fx-border-color: #2f6f73;
+}
+
 .plan-card.completed .plan-title {
     -fx-text-fill: #5b705d;
+}
+
+.plan-completed-toggle {
+    -fx-background-color: #f7f0df;
+    -fx-background-radius: 999px;
+    -fx-border-color: #cdbb9a;
+    -fx-border-radius: 999px;
+    -fx-font-size: 11px;
+    -fx-font-weight: 700;
+    -fx-text-fill: #6a604e;
+    -fx-padding: 2px 9px;
+    -fx-cursor: hand;
+}
+
+.plan-completed-toggle.completed {
+    -fx-background-color: #2f6f73;
+    -fx-border-color: #2f6f73;
+    -fx-text-fill: #fffdf8;
 }
 
 .plan-conflict-badge {
