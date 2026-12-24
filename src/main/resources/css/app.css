@@ -1314,6 +1314,34 @@
     -fx-cursor: hand;
 }
 
+.chart-toggle {
+    -fx-font-size: 12px;
+    -fx-text-fill: #4d4535;
+    -fx-background-color: #fffdf8;
+    -fx-background-radius: 999px;
+    -fx-border-color: #d9ccb0;
+    -fx-border-radius: 999px;
+    -fx-padding: 3px 10px;
+}
+
+.chart-toggle:selected {
+    -fx-background-color: #ddeadb;
+    -fx-border-color: #b9cdb8;
+    -fx-text-fill: #2f654c;
+}
+
+.chart-empty-hint {
+    -fx-font-size: 13px;
+    -fx-text-fill: #897b63;
+    -fx-padding: 18px 6px;
+}
+
+.today-study-summary {
+    -fx-font-size: 12px;
+    -fx-text-fill: #6a604e;
+    -fx-padding: 0 0 0 6px;
+}
+
 .today-plan-check .box,
 .plan-completed-check .box {
     -fx-background-color: #fffdf8;

@@ -2,8 +2,10 @@ package com.kaoyan11408.service;
 
 import com.kaoyan11408.model.StudyPlan;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.List;
 
 /** 学习计划的完成/按时/超时状态。纯计算，便于单测。 */
@@ -17,13 +19,20 @@ public final class StudyPlanProgress {
                           int pending, double completionRate) {
     }
 
+    public record CompletionSummary(int total, int completed, int onTime, int late,
+                                    Double completionRate, Double onTimeRate) {
+    }
+
+    public record DayCompletion(LocalDate date, int total, int completed, int onTime,
+                                int late, Double completionRate, Double onTimeRate) {
+    }
+
     private StudyPlanProgress() {
     }
 
     public static Status statusOf(StudyPlan plan, LocalDateTime now) {
         if (plan.completed()) {
-            LocalDateTime completedAt = plan.completedAt() == null
-                    ? plan.updatedAt() : plan.completedAt();
+            LocalDateTime completedAt = completionTime(plan);
             return completedAt != null && completedAt.isAfter(deadline(plan))
                     ? Status.LATE : Status.ON_TIME;
         }
@@ -38,6 +47,46 @@ public final class StudyPlanProgress {
             return Status.UPCOMING;
         }
         return Status.PENDING;
+    }
+
+    public static CompletionSummary completedSummary(List<StudyPlan> plans) {
+        int onTime = 0;
+        int late = 0;
+        for (StudyPlan plan : plans) {
+            if (!plan.completed()) {
+                continue;
+            }
+            LocalDateTime completedAt = completionTime(plan);
+            if (completedAt != null && !completedAt.isAfter(deadline(plan))) {
+                onTime++;
+            } else {
+                late++;
+            }
+        }
+        int completed = onTime + late;
+        int total = plans.size();
+        Double completionRate = total == 0 ? null : (double) completed / total;
+        Double onTimeRate = total == 0 ? null : (double) onTime / total;
+        return new CompletionSummary(total, completed, onTime, late,
+                completionRate, onTimeRate);
+    }
+
+    public static List<DayCompletion> dailyCompletion(List<StudyPlan> plans,
+                                                       LocalDate start, LocalDate end) {
+        List<DayCompletion> result = new ArrayList<>();
+        for (LocalDate date = start; !date.isAfter(end); date = date.plusDays(1)) {
+            LocalDate target = date;
+            CompletionSummary summary = completedSummary(plans.stream()
+                    .filter(plan -> plan.planDate().equals(target)).toList());
+            result.add(new DayCompletion(date, summary.total(), summary.completed(),
+                    summary.onTime(), summary.late(), summary.completionRate(),
+                    summary.onTimeRate()));
+        }
+        return result;
+    }
+
+    private static LocalDateTime completionTime(StudyPlan plan) {
+        return plan.completedAt() == null ? plan.updatedAt() : plan.completedAt();
     }
 
     public static Summary summarize(List<StudyPlan> plans, LocalDateTime now) {

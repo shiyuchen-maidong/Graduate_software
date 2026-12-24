@@ -18,11 +18,16 @@ public final class StudyLogService {
     }
 
     public void recordFocus(String subject, int minutes, String note) {
+        recordCheckIn(subject, minutes, note);
+    }
+
+    /** 手动打卡和番茄钟完成都写入同一张 study_logs，统计口径保持一致。 */
+    public void recordCheckIn(String subject, int minutes, String note) {
         if (!StudyConstants.SUBJECTS.contains(subject)) {
             throw new ValidationException("请选择科目");
         }
         if (minutes <= 0 || minutes > 1440) {
-            throw new ValidationException("专注分钟数必须在 1 到 1440 之间");
+            throw new ValidationException("学习分钟数必须在 1 到 1440 之间");
         }
         repository.insert(
                 LocalDate.now(clock), subject, minutes,

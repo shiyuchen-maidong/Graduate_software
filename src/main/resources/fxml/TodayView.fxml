@@ -17,7 +17,10 @@
                 <VBox spacing="3.0">
                     <Label fx:id="dateLabel" styleClass="today-date"/>
                 </VBox>
+                <Label fx:id="todayStudySummaryLabel" styleClass="today-study-summary"/>
                 <Region HBox.hgrow="ALWAYS"/>
+                <Button fx:id="checkInButton" onAction="#handleCheckIn" text="打卡"
+                        styleClass="secondary-button"/>
                 <Button fx:id="historyButton" onAction="#handleHistory" text="复习记录"
                         styleClass="secondary-button"/>
                 <Button fx:id="startReviewButton" onAction="#handleStartReview" text="开始复习"

@@ -33,9 +33,10 @@ class StudyLogServiceTest {
     void completedFocusSessionsAreSummedForToday() {
         service.recordFocus("数学", 25, " 高数极限 ");
         service.recordFocus("英语", 25, "阅读");
+        service.recordCheckIn("政治", 15, "刷题");
 
-        assertThat(service.totalMinutesToday()).isEqualTo(50);
-        assertThat(service.sessionsToday()).isEqualTo(2);
+        assertThat(service.totalMinutesToday()).isEqualTo(65);
+        assertThat(service.sessionsToday()).isEqualTo(3);
     }
 
     @Test

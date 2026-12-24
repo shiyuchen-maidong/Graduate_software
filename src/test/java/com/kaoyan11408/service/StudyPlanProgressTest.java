@@ -15,8 +15,13 @@ class StudyPlanProgressTest {
 
     private static StudyPlan plan(String start, String end, boolean completed,
                                   LocalDateTime completedAt) {
-        return new StudyPlan(1L, TODAY, "数学", "计划", "", start, end, completed,
-                completedAt, TODAY.atTime(7, 0), TODAY.atTime(7, 0));
+        return planOn(TODAY, start, end, completed, completedAt);
+    }
+
+    private static StudyPlan planOn(LocalDate date, String start, String end, boolean completed,
+                                    LocalDateTime completedAt) {
+        return new StudyPlan(1L, date, "数学", "计划", "", start, end, completed,
+                completedAt, date.atTime(7, 0), date.atTime(7, 0));
     }
 
     @Test
@@ -59,5 +64,42 @@ class StudyPlanProgressTest {
         assertThat(StudyPlanProgress.label(StudyPlanProgress.Status.OVERDUE)).isEqualTo("已超时");
         assertThat(StudyPlanProgress.timeRangeText(onTime)).isEqualTo("08:00–09:00");
         assertThat(StudyPlanProgress.timeRangeText(pending)).isEqualTo("未设时间");
+    }
+
+    @Test
+    void dailyCompletionSummarizesCompletedOnTimeLateAndEmptyDays() {
+        StudyPlan onTime = plan("08:00", "09:00", true, TODAY.atTime(8, 30));
+        StudyPlan late = plan("08:00", "09:00", true, TODAY.atTime(9, 30));
+        StudyPlan pending = plan("10:00", "11:00", false, null);
+        StudyPlan tomorrow = planOn(TODAY.plusDays(1), "08:00", "09:00",
+                true, TODAY.plusDays(1).atTime(8, 45));
+
+        StudyPlanProgress.CompletionSummary summary = StudyPlanProgress.completedSummary(
+                List.of(onTime, late, pending, tomorrow));
+        assertThat(summary.total()).isEqualTo(4);
+        assertThat(summary.completed()).isEqualTo(3);
+        assertThat(summary.onTime()).isEqualTo(2);
+        assertThat(summary.late()).isEqualTo(1);
+        assertThat(summary.completionRate()).isEqualTo(0.75);
+        assertThat(summary.onTimeRate()).isEqualTo(0.5);
+
+        List<StudyPlanProgress.DayCompletion> days = StudyPlanProgress.dailyCompletion(
+                List.of(onTime, late, pending, tomorrow), TODAY, TODAY.plusDays(2));
+        assertThat(days).hasSize(3);
+        StudyPlanProgress.DayCompletion first = days.get(0);
+        assertThat(first.total()).isEqualTo(3);
+        assertThat(first.completed()).isEqualTo(2);
+        assertThat(first.onTime()).isEqualTo(1);
+        assertThat(first.late()).isEqualTo(1);
+        assertThat(first.completionRate()).isEqualTo(2.0 / 3.0);
+        assertThat(first.onTimeRate()).isEqualTo(1.0 / 3.0);
+        StudyPlanProgress.DayCompletion second = days.get(1);
+        assertThat(second.total()).isEqualTo(1);
+        assertThat(second.completed()).isEqualTo(1);
+        assertThat(second.completionRate()).isEqualTo(1.0);
+        StudyPlanProgress.DayCompletion empty = days.get(2);
+        assertThat(empty.total()).isZero();
+        assertThat(empty.completionRate()).isNull();
+        assertThat(empty.onTimeRate()).isNull();
     }
 }

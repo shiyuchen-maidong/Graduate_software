@@ -1095,6 +1095,51 @@ class MainWindowSmokeTest {
     }
 
     @Test
+    void todayCanManuallyCheckInAndStatsIncludeIt(FxRobot robot) throws Exception {
+        Button todayNav = robot.lookup("#navTodayButton").queryButton();
+        robot.interact(todayNav::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#todayStudySummaryLabel").queryAs(Label.class).getText())
+                .isEqualTo("今日打卡 0 次 · 0 分钟");
+        Button checkIn = robot.lookup("#checkInButton").queryButton();
+        Platform.runLater(checkIn::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> !robot.lookup("#checkInSubjectBox").queryAll().isEmpty());
+        saveNodeSnapshot(robot.lookup(".plan-editor-root").query(), "phase7-checkin-dialog.png");
+        @SuppressWarnings("unchecked")
+        ComboBox<String> subjectBox = robot.lookup("#checkInSubjectBox")
+                .queryAs(ComboBox.class);
+        robot.interact(() -> subjectBox.setValue("408"));
+        @SuppressWarnings("unchecked")
+        javafx.scene.control.Spinner<Integer> minutes =
+                robot.lookup("#checkInMinutesSpinner").queryAs(javafx.scene.control.Spinner.class);
+        robot.interact(() -> minutes.getEditor().setText("40"));
+        setText(robot, "#checkInNoteArea", "操作系统真题");
+        Button saveCheckIn = robot.lookup("#checkInSaveButton").queryButton();
+        robot.interact(saveCheckIn::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> robot.lookup("#checkInSubjectBox").queryAll().isEmpty());
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#todayStudySummaryLabel").queryAs(Label.class).getText())
+                .isEqualTo("今日打卡 1 次 · 40 分钟");
+        assertThat(scalar("SELECT COUNT(*) FROM study_logs WHERE subject='408' "
+                + "AND minutes=40 AND note='操作系统真题'")).isEqualTo(1);
+        saveNodeSnapshot(robot.lookup("#root").query(), "phase7-today-checkin.png");
+
+        Button statsNav = robot.lookup("#navStatsButton").queryButton();
+        robot.interact(statsNav::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#checkinsTodayValue").queryAs(Label.class).getText())
+                .isEqualTo("1");
+        assertThat(robot.lookup("#minutesTodayValue").queryAs(Label.class).getText())
+                .isEqualTo("40");
+        assertThat(robot.lookup("#minutesSubjectValue-0").queryAs(Label.class).getText())
+                .isEqualTo("0");
+        assertThat(robot.lookup("#minutesSubjectValue-1").queryAs(Label.class).getText())
+                .isEqualTo("40");
+    }
+
+    @Test
     void statisticsPageShowsTodayMetricsSubjectBreakdownsAndDailyCharts(FxRobot robot) throws Exception {
         LocalDate today = LocalDate.now();
         LocalDate yesterday = today.minusDays(1);
@@ -1109,8 +1154,9 @@ class MainWindowSmokeTest {
                      '%s', '%s'),
                     ('408', NULL, '章节', '考点', '统计408到期', '原因', '', '仍不会', 0,
                      '%s', '%s')
-                """.formatted(today.minusDays(2), today, today.minusDays(1),
-                today.plusDays(7), today, today));
+                """.formatted(today.minusDays(2) + " 09:00:00", today,
+                today.minusDays(1) + " 09:00:00", today.plusDays(7),
+                today + " 09:00:00", today));
         long mathDue = scalar("SELECT id FROM questions WHERE question_summary='统计数学到期'");
         long mathLater = scalar("SELECT id FROM questions WHERE question_summary='统计数学稍后'");
         long csDue = scalar("SELECT id FROM questions WHERE question_summary='统计408到期'");
@@ -1149,6 +1195,25 @@ class MainWindowSmokeTest {
                         ('%s', '英语', 0, 0), ('%s', '政治', 0, 0)
                     """.formatted(date, mathTotal, due, date, csTotal, due, date, date));
         }
+        String stamp = today + " 08:00:00";
+        executeSql("""
+                INSERT INTO study_plans (
+                    plan_date, subject, title, content, start_time, end_time,
+                    completed, completed_at, created_at, updated_at
+                ) VALUES
+                    ('%s','数学','计划按时','','08:00','09:00',1,'%s 08:30:00','%s','%s'),
+                    ('%s','英语','计划延迟','','09:00','10:00',1,'%s 10:30:00','%s','%s'),
+                    ('%s','政治','计划未完成','','','',0,NULL,'%s','%s'),
+                    ('%s','数学','昨天按时','','08:00','09:00',1,'%s 08:20:00','%s','%s'),
+                    ('%s','408','昨天未完成','','','',0,NULL,'%s','%s'),
+                    ('%s','数学','前日按时','','','',1,'%s 20:00:00','%s','%s')
+                """.formatted(
+                today, today, stamp, stamp,
+                today, today, stamp, stamp,
+                today, stamp, stamp,
+                yesterday, yesterday, stamp, stamp,
+                yesterday, stamp, stamp,
+                today.minusDays(2), today.minusDays(2), stamp, stamp));
 
         Button statsNav = robot.lookup("#navStatsButton").queryButton();
         robot.interact(statsNav::fire);
@@ -1183,18 +1248,55 @@ class MainWindowSmokeTest {
                 .isEqualTo("--");
         assertThat(robot.lookup("#accuracySubjectValue-3").queryAs(Label.class).getText())
                 .isEqualTo("--");
+        assertThat(robot.lookup("#todayPlanCompletionValue").queryAs(Label.class).getText())
+                .isEqualTo("2 / 3");
+        assertThat(robot.lookup("#todayPlanRateValue").queryAs(Label.class).getText())
+                .isEqualTo("67%");
+        assertThat(robot.lookup("#todayPlanOnTimeValue").queryAs(Label.class).getText())
+                .isEqualTo("1");
+        assertThat(robot.lookup("#todayPlanLateValue").queryAs(Label.class).getText())
+                .isEqualTo("1");
 
         assertThat(robot.lookup("#chartQuestionTrend").queryAll()).hasSize(1);
-        assertThat(robot.lookup("#chartReviewTrend").queryAll()).hasSize(1);
-        assertThat(robot.lookup("#chartCumulativeReview").queryAll()).hasSize(1);
-        assertThat(robot.lookup("#chartCheckinTrend").queryAll()).hasSize(1);
-        assertThat(robot.lookup("#chartMinutesTrend").queryAll()).hasSize(1);
         assertThat(robot.lookup("#chartAccuracyTrend").queryAll()).hasSize(1);
+        assertThat(robot.lookup("#chartPlanRateTrend").queryAll()).hasSize(1);
+        assertThat(robot.lookup("#chartReviewTrend").queryAll()).isEmpty();
+        assertThat(robot.lookup("#chartMinutesTrend").queryAll()).isEmpty();
         @SuppressWarnings("rawtypes")
         javafx.scene.chart.LineChart accuracyChart =
                 robot.lookup("#chartAccuracyTrend").queryAs(javafx.scene.chart.LineChart.class);
         assertThat(accuracyChart.getData()).hasSize(3);
+        @SuppressWarnings("rawtypes")
+        javafx.scene.chart.LineChart planRateChart =
+                robot.lookup("#chartPlanRateTrend").queryAs(javafx.scene.chart.LineChart.class);
+        assertThat(planRateChart.getData()).hasSize(2);
         saveNodeSnapshot(robot.lookup("#root").query(), "phase5-statistics-top.png");
+
+        CheckBox accuracyToggle = robot.lookup("#chartToggle-accuracy").queryAs(CheckBox.class);
+        CheckBox planCountsToggle = robot.lookup("#chartToggle-planCounts").queryAs(CheckBox.class);
+        assertThat(accuracyToggle.isSelected()).isTrue();
+        assertThat(planCountsToggle.isSelected()).isFalse();
+        robot.interact(planCountsToggle::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#chartPlanCountsTrend").queryAll()).hasSize(1);
+        @SuppressWarnings("rawtypes")
+        javafx.scene.chart.LineChart planCountsChart =
+                robot.lookup("#chartPlanCountsTrend").queryAs(javafx.scene.chart.LineChart.class);
+        assertThat(planCountsChart.getData()).hasSize(4);
+        robot.interact(accuracyToggle::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#chartAccuracyTrend").queryAll()).isEmpty();
+        assertThat(scalar("SELECT COUNT(*) FROM settings WHERE key='stats_visible_charts' "
+                + "AND value='question,planCounts,planRate'")).isEqualTo(1);
+        Button todayNav = robot.lookup("#navTodayButton").queryButton();
+        robot.interact(todayNav::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        robot.interact(statsNav::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#chartToggle-accuracy").queryAs(CheckBox.class).isSelected())
+                .isFalse();
+        assertThat(robot.lookup("#chartPlanCountsTrend").queryAll()).hasSize(1);
+        saveNodeSnapshot(robot.lookup("#root").query(), "phase7-statistics-selected-charts.png");
 
         Node scroll = robot.lookup(".stats-scroll").query();
         robot.interact(() -> ((javafx.scene.control.ScrollPane) scroll).setVvalue(1.0));
@@ -1434,6 +1536,8 @@ class MainWindowSmokeTest {
         Platform.runLater(() -> historyEntry.getOnMouseClicked().handle(null));
         WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
                 () -> !robot.lookup(".detail-window").queryAll().isEmpty());
+        WaitForAsyncUtils.waitFor(2, TimeUnit.SECONDS,
+                () -> !robot.lookup(".detail-summary").queryAll().isEmpty());
         assertChildWindowsAreIndependent(robot);
         assertThat(robot.lookup("#historyRoot").query().isDisabled()).isFalse();
         assertThat(robot.lookup(".detail-summary").queryAs(Label.class).getText())

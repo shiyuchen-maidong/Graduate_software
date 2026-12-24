@@ -101,7 +101,7 @@ public final class MainController {
         HolidayService holidayService = HolidayService.loadDefault();
         todayController = new TodayController(
                 context.reviewService(), context.questionService(), context.appState(),
-                context.studyPlanService(),
+                context.studyPlanService(), context.studyLogService(),
                 this::showReviewSession, this::showReviewHistory);
         todayView = loadView("/fxml/TodayView.fxml", todayController);
         reviewController = new ReviewController(
@@ -119,7 +119,8 @@ public final class MainController {
         pomodoroView = loadView("/fxml/PomodoroView.fxml", pomodoroController);
         statisticsService = new StatisticsService(
                 new JdbcStatisticsRepository(context.database()), Clock.systemDefaultZone());
-        statisticsController = new StatisticsController(statisticsService);
+        statisticsController = new StatisticsController(
+                statisticsService, context.studyPlanService(), context.settingsRepository());
         statisticsView = loadView("/fxml/StatisticsView.fxml", statisticsController);
         context.appState().revisionProperty().addListener((obs, oldValue, newValue) -> {
             refreshCountdown();

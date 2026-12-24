@@ -11,11 +11,17 @@
 <BorderPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
             fx:id="statsRoot" styleClass="page">
     <top>
-        <HBox alignment="CENTER_LEFT" spacing="10.0" styleClass="stats-toolbar">
-            <Label text="趋势范围" styleClass="stats-filter-label"/>
-            <ComboBox fx:id="rangeBox" prefWidth="130.0"/>
-            <Region HBox.hgrow="ALWAYS"/>
-        </HBox>
+        <VBox spacing="8.0">
+            <HBox alignment="CENTER_LEFT" spacing="10.0" styleClass="stats-toolbar">
+                <Label text="趋势范围" styleClass="stats-filter-label"/>
+                <ComboBox fx:id="rangeBox" prefWidth="130.0"/>
+                <Region HBox.hgrow="ALWAYS"/>
+            </HBox>
+            <HBox alignment="CENTER_LEFT" spacing="10.0">
+                <Label text="显示图表" styleClass="stats-filter-label"/>
+                <FlowPane fx:id="chartSelector" hgap="8.0" vgap="6.0"/>
+            </HBox>
+        </VBox>
     </top>
     <center>
         <ScrollPane fitToWidth="true" hbarPolicy="NEVER" vbarPolicy="AS_NEEDED"
@@ -63,6 +69,29 @@
                     <VBox styleClass="stat-breakdown-card" HBox.hgrow="ALWAYS" maxWidth="Infinity">
                         <Label text="今日各科正确率" styleClass="stat-breakdown-title"/>
                         <VBox fx:id="accuracySubjectsBox" spacing="6.0"/>
+                    </VBox>
+                    <VBox styleClass="stat-breakdown-card" HBox.hgrow="ALWAYS" maxWidth="Infinity">
+                        <Label text="今日计划完成情况" styleClass="stat-breakdown-title"/>
+                        <HBox styleClass="stat-subject-row">
+                            <Label text="已完成" styleClass="stat-subject-name"/>
+                            <Region HBox.hgrow="ALWAYS"/>
+                            <Label fx:id="todayPlanCompletionValue" styleClass="stat-subject-value"/>
+                        </HBox>
+                        <HBox styleClass="stat-subject-row">
+                            <Label text="完成率" styleClass="stat-subject-name"/>
+                            <Region HBox.hgrow="ALWAYS"/>
+                            <Label fx:id="todayPlanRateValue" styleClass="stat-subject-value"/>
+                        </HBox>
+                        <HBox styleClass="stat-subject-row">
+                            <Label text="按时完成" styleClass="stat-subject-name"/>
+                            <Region HBox.hgrow="ALWAYS"/>
+                            <Label fx:id="todayPlanOnTimeValue" styleClass="stat-subject-value"/>
+                        </HBox>
+                        <HBox styleClass="stat-subject-row">
+                            <Label text="延迟完成" styleClass="stat-subject-name"/>
+                            <Region HBox.hgrow="ALWAYS"/>
+                            <Label fx:id="todayPlanLateValue" styleClass="stat-subject-value"/>
+                        </HBox>
                     </VBox>
                 </HBox>
                 <FlowPane fx:id="chartsPane" hgap="14.0" vgap="14.0" prefWrapLength="1100.0"/>
