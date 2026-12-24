@@ -37,6 +37,19 @@ class StudyLogServiceTest {
 
         assertThat(service.totalMinutesToday()).isEqualTo(65);
         assertThat(service.sessionsToday()).isEqualTo(3);
+        assertThat(service.focusMinutesToday()).isEqualTo(50);
+        assertThat(service.focusSessionsToday()).isEqualTo(2);
+    }
+
+    @Test
+    void overlappingManualAndPomodoroRecordsForSameSubjectAreDeduplicated() {
+        service.recordFocus("数学", 25, "番茄钟");
+        service.recordCheckIn("数学", 25, "手动补记");
+
+        assertThat(service.totalMinutesToday()).isEqualTo(25);
+        assertThat(service.sessionsToday()).isEqualTo(1);
+        assertThat(service.focusMinutesToday()).isEqualTo(25);
+        assertThat(service.focusSessionsToday()).isEqualTo(1);
     }
 
     @Test

@@ -16,9 +16,9 @@ import javafx.scene.chart.CategoryAxis;
 import javafx.scene.chart.LineChart;
 import javafx.scene.chart.NumberAxis;
 import javafx.scene.chart.XYChart;
-import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
@@ -58,7 +58,7 @@ public final class StatisticsController {
     private final StatisticsService statisticsService;
     private final StudyPlanService planService;
     private final SettingsRepository settingsRepository;
-    private final Map<String, CheckBox> chartToggles = new LinkedHashMap<>();
+    private final Map<String, ToggleButton> chartToggles = new LinkedHashMap<>();
     private List<StudyPlan> allPlans = List.of();
 
     @FXML
@@ -112,7 +112,7 @@ public final class StatisticsController {
         rangeBox.setOnAction(event -> refreshCharts());
         Set<String> visible = loadVisibleCharts();
         for (ChartOption option : CHART_OPTIONS) {
-            CheckBox box = new CheckBox(option.label());
+            ToggleButton box = new ToggleButton(option.label());
             box.setId("chartToggle-" + option.id());
             box.getStyleClass().add("chart-toggle");
             box.setSelected(visible.contains(option.id()));

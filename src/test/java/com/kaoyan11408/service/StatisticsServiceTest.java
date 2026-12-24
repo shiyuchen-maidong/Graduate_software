@@ -175,4 +175,18 @@ class StatisticsServiceTest {
         assertThat(today.accuracyBySubject().get("408")).isEqualTo(0.0);
         assertThat(today.accuracyBySubject().get("政治")).isNull();
     }
+
+    @Test
+    void summaryDeduplicatesOverlappingStudyIntervalsOfSameSubject() throws Exception {
+        insertStudy("2026-12-23", "数学", 25);
+
+        StatisticsService.Summary summary = service.summary();
+        assertThat(summary.checkinsToday()).isEqualTo(2);
+        assertThat(summary.minutesToday()).isEqualTo(75);
+        assertThat(summary.minutesBySubject().get("数学")).isEqualTo(25);
+
+        List<StatisticsService.DailyPoint> points = service.daily(TODAY, TODAY);
+        assertThat(points.getFirst().checkins()).isEqualTo(2);
+        assertThat(points.getFirst().minutes()).isEqualTo(75);
+    }
 }

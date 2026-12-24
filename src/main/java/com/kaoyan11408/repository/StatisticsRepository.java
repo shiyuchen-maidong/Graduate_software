@@ -1,5 +1,7 @@
 package com.kaoyan11408.repository;
 
+import com.kaoyan11408.model.StudyLogEntry;
+
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +25,8 @@ public interface StatisticsRepository {
     int totalReviewCount();
 
     List<StudyDay> studyDaysBetween(LocalDate start, LocalDate end);
+
+    List<StudyLogEntry> studyEntriesBetween(LocalDate start, LocalDate end);
 
     void upsertDailyQuestionSnapshot(LocalDate date, List<SubjectTotals> totals);
 

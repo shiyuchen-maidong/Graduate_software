@@ -2,6 +2,7 @@ package com.kaoyan11408.repository;
 
 import com.kaoyan11408.db.DataAccessException;
 import com.kaoyan11408.db.Database;
+import com.kaoyan11408.model.StudyLogEntry;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -143,6 +144,36 @@ public final class JdbcStatisticsRepository implements StatisticsRepository {
             return result;
         } catch (SQLException e) {
             throw new DataAccessException("读取学习时长统计失败：" + e.getMessage(), e);
+        }
+    }
+
+    @Override
+    public List<StudyLogEntry> studyEntriesBetween(LocalDate start, LocalDate end) {
+        try (Connection connection = database.open();
+             PreparedStatement statement = connection.prepareStatement("""
+                     SELECT study_date, subject, minutes, created_at, source
+                     FROM study_logs
+                     WHERE study_date BETWEEN ? AND ?
+                     ORDER BY study_date ASC, subject ASC, created_at ASC, id ASC
+                     """)) {
+            statement.setString(1, start.toString());
+            statement.setString(2, end.toString());
+            List<StudyLogEntry> result = new ArrayList<>();
+            try (ResultSet rows = statement.executeQuery()) {
+                while (rows.next()) {
+                    result.add(new StudyLogEntry(
+                            LocalDate.parse(rows.getString("study_date")),
+                            rows.getString("subject"),
+                            rows.getInt("minutes"),
+                            java.time.LocalDateTime.parse(rows.getString("created_at"),
+                                    Database.TIMESTAMP_FORMAT),
+                            rows.getString("source")
+                    ));
+                }
+            }
+            return result;
+        } catch (SQLException e) {
+            throw new DataAccessException("读取学习记录失败：" + e.getMessage(), e);
         }
     }
 

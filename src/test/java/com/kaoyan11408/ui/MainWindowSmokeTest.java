@@ -1272,8 +1272,8 @@ class MainWindowSmokeTest {
         assertThat(planRateChart.getData()).hasSize(2);
         saveNodeSnapshot(robot.lookup("#root").query(), "phase5-statistics-top.png");
 
-        CheckBox accuracyToggle = robot.lookup("#chartToggle-accuracy").queryAs(CheckBox.class);
-        CheckBox planCountsToggle = robot.lookup("#chartToggle-planCounts").queryAs(CheckBox.class);
+        ToggleButton accuracyToggle = robot.lookup("#chartToggle-accuracy").queryAs(ToggleButton.class);
+        ToggleButton planCountsToggle = robot.lookup("#chartToggle-planCounts").queryAs(ToggleButton.class);
         assertThat(accuracyToggle.isSelected()).isTrue();
         assertThat(planCountsToggle.isSelected()).isFalse();
         robot.interact(planCountsToggle::fire);
@@ -1293,7 +1293,7 @@ class MainWindowSmokeTest {
         WaitForAsyncUtils.waitForFxEvents();
         robot.interact(statsNav::fire);
         WaitForAsyncUtils.waitForFxEvents();
-        assertThat(robot.lookup("#chartToggle-accuracy").queryAs(CheckBox.class).isSelected())
+        assertThat(robot.lookup("#chartToggle-accuracy").queryAs(ToggleButton.class).isSelected())
                 .isFalse();
         assertThat(robot.lookup("#chartPlanCountsTrend").queryAll()).hasSize(1);
         saveNodeSnapshot(robot.lookup("#root").query(), "phase7-statistics-selected-charts.png");

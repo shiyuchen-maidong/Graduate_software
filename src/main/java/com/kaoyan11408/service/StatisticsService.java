@@ -2,8 +2,8 @@ package com.kaoyan11408.service;
 
 import com.kaoyan11408.repository.StatisticsRepository;
 import com.kaoyan11408.repository.StatisticsRepository.ReviewDay;
-import com.kaoyan11408.repository.StatisticsRepository.StudyDay;
 import com.kaoyan11408.repository.StatisticsRepository.SubjectTotals;
+import com.kaoyan11408.model.StudyLogEntry;
 
 import java.time.Clock;
 import java.time.LocalDate;
@@ -55,13 +55,12 @@ public final class StatisticsService {
             accuracyBySubject.put(subject, ratio(subjectCorrect.get(subject), subjectWrong.get(subject)));
         }
 
-        List<StudyDay> studyRows = repository.studyDaysBetween(today, today);
-        int checkinsToday = studyRows.stream().mapToInt(StudyDay::sessions).sum();
-        int minutesToday = studyRows.stream().mapToInt(StudyDay::minutes).sum();
-        Map<String, Integer> minutesBySubject = zeroSubjects();
-        for (StudyDay row : studyRows) {
-            minutesBySubject.merge(row.subject(), row.minutes(), Integer::sum);
-        }
+        StudyTimeCalculator.Summary studySummary = StudyTimeCalculator.summarize(
+                repository.studyEntriesBetween(today, today));
+        int checkinsToday = studySummary.sessions();
+        int minutesToday = studySummary.minutes();
+        Map<String, Integer> minutesBySubject =
+                new LinkedHashMap<>(studySummary.minutesBySubject());
         return new Summary(
                 totalQuestions, questionsBySubject, dueToday, reviewsToday,
                 repository.totalReviewCount(), checkinsToday, minutesToday, minutesBySubject,
@@ -87,9 +86,9 @@ public final class StatisticsService {
         for (ReviewDay row : repository.reviewDaysBetween(start, end)) {
             reviewByDate.computeIfAbsent(row.date(), ignored -> new ArrayList<>()).add(row);
         }
-        Map<LocalDate, List<StudyDay>> studyByDate = new LinkedHashMap<>();
-        for (StudyDay row : repository.studyDaysBetween(start, end)) {
-            studyByDate.computeIfAbsent(row.date(), ignored -> new ArrayList<>()).add(row);
+        Map<LocalDate, List<StudyLogEntry>> studyByDate = new LinkedHashMap<>();
+        for (StudyLogEntry entry : repository.studyEntriesBetween(start, end)) {
+            studyByDate.computeIfAbsent(entry.studyDate(), ignored -> new ArrayList<>()).add(entry);
         }
         Map<LocalDate, List<SubjectTotals>> snapshots =
                 repository.dailyQuestionSnapshots(start, end);
@@ -128,13 +127,12 @@ public final class StatisticsService {
                         ratio(subjectCorrect.get(subject), subjectWrong.get(subject)));
             }
 
-            List<StudyDay> studyRows = studyByDate.getOrDefault(date, List.of());
-            int checkins = studyRows.stream().mapToInt(StudyDay::sessions).sum();
-            int minutes = studyRows.stream().mapToInt(StudyDay::minutes).sum();
-            Map<String, Integer> minutesBySubject = zeroSubjects();
-            for (StudyDay row : studyRows) {
-                minutesBySubject.merge(row.subject(), row.minutes(), Integer::sum);
-            }
+            StudyTimeCalculator.Summary studySummary = StudyTimeCalculator.summarize(
+                    studyByDate.getOrDefault(date, List.of()));
+            int checkins = studySummary.sessions();
+            int minutes = studySummary.minutes();
+            Map<String, Integer> minutesBySubject =
+                    new LinkedHashMap<>(studySummary.minutesBySubject());
             result.add(new DailyPoint(
                     date, totalQuestions, dueQuestions, questionsBySubject,
                     reviews, cumulative, checkins, minutes, minutesBySubject,
