@@ -10,6 +10,19 @@
 
 <BorderPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
             fx:id="root" styleClass="app-shell">
+    <top>
+        <HBox fx:id="windowChrome" alignment="CENTER_LEFT" spacing="2.0"
+              styleClass="window-chrome">
+            <Label fx:id="windowTitleLabel" text="考研 11408 备考" styleClass="window-title"/>
+            <Region HBox.hgrow="ALWAYS"/>
+            <Button fx:id="windowMinimizeButton" onAction="#minimizeWindow"
+                    focusTraversable="false" styleClass="window-control-button"/>
+            <Button fx:id="windowMaximizeButton" onAction="#toggleMaximizeWindow"
+                    focusTraversable="false" styleClass="window-control-button"/>
+            <Button fx:id="windowCloseButton" onAction="#closeWindow"
+                    focusTraversable="false" styleClass="window-control-button window-close-button"/>
+        </HBox>
+    </top>
     <left>
         <VBox styleClass="sidebar" prefWidth="188.0">
             <padding>
@@ -21,6 +34,10 @@
                 <Button fx:id="navPlanButton" onAction="#showPlan" text="计划"
                         maxWidth="Infinity" styleClass="nav-button"/>
                 <Button fx:id="navQuestionBankButton" onAction="#showQuestionBank" text="错题本"
+                        maxWidth="Infinity" styleClass="nav-button"/>
+                <Button fx:id="navNotebookButton" onAction="#showNotebook" text="笔记本"
+                        maxWidth="Infinity" styleClass="nav-button"/>
+                <Button fx:id="navQuickWriteButton" onAction="#showQuickWrite" text="随心写"
                         maxWidth="Infinity" styleClass="nav-button"/>
                 <Button fx:id="navReviewButton" onAction="#showReview" text="复习"
                         maxWidth="Infinity" styleClass="nav-button"/>

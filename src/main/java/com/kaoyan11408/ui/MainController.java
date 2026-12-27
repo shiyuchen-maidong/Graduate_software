@@ -12,6 +12,7 @@ import javafx.fxml.FXMLLoader;
 import javafx.geometry.Insets;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBase;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Alert;
@@ -20,10 +21,14 @@ import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
+import javafx.stage.Stage;
 import javafx.stage.Window;
 import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid;
 import org.kordamp.ikonli.javafx.FontIcon;
@@ -35,6 +40,11 @@ import java.util.List;
 import java.util.Optional;
 
 public final class MainController {
+    private static final double WINDOW_RESIZE_MARGIN = 6.0;
+    private static final int RESIZE_LEFT = 1;
+    private static final int RESIZE_TOP = 2;
+    private static final int RESIZE_RIGHT = 4;
+    private static final int RESIZE_BOTTOM = 8;
     private final AppContext context;
 
     @FXML
@@ -52,14 +62,28 @@ public final class MainController {
     @FXML
     private Button navQuestionBankButton;
     @FXML
+    private Button navNotebookButton;
+    @FXML
+    private Button navQuickWriteButton;
+    @FXML
     private Button navReviewButton;
     @FXML
     private Button navPomodoroButton;
     @FXML
     private Button navStatsButton;
+    @FXML
+    private HBox windowChrome;
+    @FXML
+    private Button windowMinimizeButton;
+    @FXML
+    private Button windowMaximizeButton;
+    @FXML
+    private Button windowCloseButton;
 
     private List<Button> navButtons;
     private Node questionBankView;
+    private Node notebookView;
+    private Node quickWriteView;
     private Node todayView;
     private Node reviewView;
     private Node historyView;
@@ -67,6 +91,8 @@ public final class MainController {
     private Node pomodoroView;
     private Node statisticsView;
     private TodayController todayController;
+    private NotebookController notebookController;
+    private QuickNoteController quickWriteController;
     private ReviewController reviewController;
     private ReviewHistoryController historyController;
     private PlanController planController;
@@ -74,6 +100,15 @@ public final class MainController {
     private StatisticsController statisticsController;
     private StatisticsService statisticsService;
     private final Tooltip countdownTooltip = new Tooltip();
+    private double windowDragOffsetX;
+    private double windowDragOffsetY;
+    private int resizeEdges;
+    private double resizeStartScreenX;
+    private double resizeStartScreenY;
+    private double resizeStartX;
+    private double resizeStartY;
+    private double resizeStartWidth;
+    private double resizeStartHeight;
 
     public MainController(AppContext context) {
         this.context = context;
@@ -82,15 +117,22 @@ public final class MainController {
     @FXML
     private void initialize() {
         navButtons = List.of(navTodayButton, navPlanButton, navQuestionBankButton,
+                navNotebookButton, navQuickWriteButton,
                 navReviewButton, navPomodoroButton, navStatsButton);
         setIcon(navTodayButton, FontAwesomeSolid.CALENDAR_DAY, "nav-icon");
         setIcon(navPlanButton, FontAwesomeSolid.CALENDAR_ALT, "nav-icon");
         setIcon(navQuestionBankButton, FontAwesomeSolid.BOOK_OPEN, "nav-icon");
+        setIcon(navNotebookButton, FontAwesomeSolid.BOOK, "nav-icon");
+        setIcon(navQuickWriteButton, FontAwesomeSolid.PEN_ALT, "nav-icon");
         setIcon(navReviewButton, FontAwesomeSolid.SYNC_ALT, "nav-icon");
         setIcon(navPomodoroButton, FontAwesomeSolid.HOURGLASS_HALF, "nav-icon");
         setIcon(navStatsButton, FontAwesomeSolid.CHART_BAR, "nav-icon");
         setIcon(countdownButton, FontAwesomeSolid.CLOCK, "countdown-icon");
         countdownButton.setTooltip(countdownTooltip);
+        setIcon(windowMinimizeButton, FontAwesomeSolid.WINDOW_MINIMIZE, "window-control-icon");
+        setIcon(windowMaximizeButton, FontAwesomeSolid.WINDOW_MAXIMIZE, "window-control-icon");
+        setIcon(windowCloseButton, FontAwesomeSolid.TIMES, "window-control-icon");
+        installWindowBehavior();
 
         QuestionBankViewModel questionBankViewModel =
                 new QuestionBankViewModel(context.questionService(), context.appState());
@@ -98,6 +140,10 @@ public final class MainController {
                 "/fxml/QuestionBankView.fxml",
                 new QuestionBankController(questionBankViewModel, context.questionService())
         );
+        notebookController = new NotebookController(context.noteService());
+        notebookView = loadView("/fxml/NotebookView.fxml", notebookController);
+        quickWriteController = new QuickNoteController(context.noteService());
+        quickWriteView = loadView("/fxml/QuickWriteView.fxml", quickWriteController);
         HolidayService holidayService = HolidayService.loadDefault();
         todayController = new TodayController(
                 context.reviewService(), context.questionService(), context.appState(),
@@ -146,6 +192,181 @@ public final class MainController {
         fontIcon.setIconSize(14);
         fontIcon.getStyleClass().add(styleClass);
         button.setGraphic(fontIcon);
+    }
+
+    private void installWindowBehavior() {
+        windowChrome.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
+            if (event.getButton() != MouseButton.PRIMARY
+                    || fromWindowControl(event.getTarget())) {
+                return;
+            }
+            Stage stage = windowStage();
+            if (stage == null) {
+                return;
+            }
+            if (event.getClickCount() == 2) {
+                setWindowMaximized(stage, !stage.isMaximized());
+                event.consume();
+                return;
+            }
+            if (stage.isMaximized()) {
+                return;
+            }
+            windowDragOffsetX = event.getScreenX() - stage.getX();
+            windowDragOffsetY = event.getScreenY() - stage.getY();
+            event.consume();
+        });
+        windowChrome.addEventFilter(MouseEvent.MOUSE_DRAGGED, event -> {
+            if (!event.isPrimaryButtonDown() || fromWindowControl(event.getTarget())) {
+                return;
+            }
+            Stage stage = windowStage();
+            if (stage == null || stage.isMaximized()) {
+                return;
+            }
+            stage.setX(event.getScreenX() - windowDragOffsetX);
+            stage.setY(event.getScreenY() - windowDragOffsetY);
+            event.consume();
+        });
+        root.addEventFilter(MouseEvent.MOUSE_PRESSED, this::beginWindowResize);
+        root.addEventFilter(MouseEvent.MOUSE_DRAGGED, this::continueWindowResize);
+        root.addEventFilter(MouseEvent.MOUSE_RELEASED, event -> {
+            if (resizeEdges != 0) {
+                resizeEdges = 0;
+                event.consume();
+            }
+        });
+    }
+
+    private Stage windowStage() {
+        if (windowChrome.getScene() == null) {
+            return null;
+        }
+        Window window = windowChrome.getScene().getWindow();
+        return window instanceof Stage stage ? stage : null;
+    }
+
+    private boolean fromWindowControl(Object target) {
+        Node node = target instanceof Node candidate ? candidate : null;
+        while (node != null && node != windowChrome) {
+            if (node instanceof ButtonBase) {
+                return true;
+            }
+            node = node.getParent();
+        }
+        return false;
+    }
+
+    private void beginWindowResize(MouseEvent event) {
+        if (event.getButton() != MouseButton.PRIMARY) {
+            return;
+        }
+        Stage stage = windowStage();
+        if (stage == null || stage.isMaximized()) {
+            resizeEdges = 0;
+            return;
+        }
+        resizeEdges = resizeEdgesAt(event.getScreenX(), event.getScreenY(), stage);
+        if (resizeEdges == 0) {
+            return;
+        }
+        resizeStartScreenX = event.getScreenX();
+        resizeStartScreenY = event.getScreenY();
+        resizeStartX = stage.getX();
+        resizeStartY = stage.getY();
+        resizeStartWidth = stage.getWidth();
+        resizeStartHeight = stage.getHeight();
+        event.consume();
+    }
+
+    private void continueWindowResize(MouseEvent event) {
+        if (resizeEdges == 0) {
+            return;
+        }
+        Stage stage = windowStage();
+        if (stage == null) {
+            resizeEdges = 0;
+            return;
+        }
+        double dx = event.getScreenX() - resizeStartScreenX;
+        double dy = event.getScreenY() - resizeStartScreenY;
+        double minWidth = stage.getMinWidth() > 0.0 ? stage.getMinWidth() : 0.0;
+        double minHeight = stage.getMinHeight() > 0.0 ? stage.getMinHeight() : 0.0;
+        double x = resizeStartX;
+        double y = resizeStartY;
+        double width = resizeStartWidth;
+        double height = resizeStartHeight;
+        if ((resizeEdges & RESIZE_LEFT) != 0) {
+            x = Math.min(resizeStartX + dx, resizeStartX + resizeStartWidth - minWidth);
+            width = resizeStartWidth - (x - resizeStartX);
+        }
+        if ((resizeEdges & RESIZE_RIGHT) != 0) {
+            width = Math.max(minWidth, resizeStartWidth + dx);
+        }
+        if ((resizeEdges & RESIZE_TOP) != 0) {
+            y = Math.min(resizeStartY + dy, resizeStartY + resizeStartHeight - minHeight);
+            height = resizeStartHeight - (y - resizeStartY);
+        }
+        if ((resizeEdges & RESIZE_BOTTOM) != 0) {
+            height = Math.max(minHeight, resizeStartHeight + dy);
+        }
+        stage.setX(x);
+        stage.setY(y);
+        stage.setWidth(width);
+        stage.setHeight(height);
+        event.consume();
+    }
+
+    private static int resizeEdgesAt(double screenX, double screenY, Stage stage) {
+        int edges = 0;
+        if (screenX <= stage.getX() + WINDOW_RESIZE_MARGIN) {
+            edges |= RESIZE_LEFT;
+        } else if (screenX >= stage.getX() + stage.getWidth() - WINDOW_RESIZE_MARGIN) {
+            edges |= RESIZE_RIGHT;
+        }
+        if (screenY <= stage.getY() + WINDOW_RESIZE_MARGIN) {
+            edges |= RESIZE_TOP;
+        } else if (screenY >= stage.getY() + stage.getHeight() - WINDOW_RESIZE_MARGIN) {
+            edges |= RESIZE_BOTTOM;
+        }
+        return edges;
+    }
+
+    private void setWindowMaximized(Stage stage, boolean maximized) {
+        if (stage.isMaximized() != maximized) {
+            stage.setMaximized(maximized);
+        }
+        setIcon(windowMaximizeButton,
+                stage.isMaximized() ? FontAwesomeSolid.WINDOW_RESTORE
+                        : FontAwesomeSolid.WINDOW_MAXIMIZE,
+                "window-control-icon");
+    }
+
+    @FXML
+    private void minimizeWindow() {
+        Stage stage = windowStage();
+        if (stage != null) {
+            stage.setIconified(true);
+        }
+    }
+
+    @FXML
+    private void toggleMaximizeWindow() {
+        Stage stage = windowStage();
+        if (stage != null) {
+            setWindowMaximized(stage, !stage.isMaximized());
+        }
+    }
+
+    @FXML
+    private void closeWindow() {
+        Stage stage = windowStage();
+        if (stage == null) {
+            return;
+        }
+        if (contentPane.getChildren().isEmpty() || confirmLeaveCurrentPage(null)) {
+            stage.close();
+        }
     }
 
     private void refreshCountdown() {
@@ -203,19 +424,69 @@ public final class MainController {
         contentPane.getChildren().setAll(page);
     }
 
+    private boolean confirmLeaveCurrentPage(Node target) {
+        if (contentPane.getChildren().isEmpty()) {
+            return true;
+        }
+        Node current = contentPane.getChildren().getFirst();
+        if (current == target) {
+            return true;
+        }
+        if (current == notebookView) {
+            return notebookController.confirmLeave();
+        }
+        if (current == quickWriteView) {
+            return quickWriteController.confirmLeave();
+        }
+        return true;
+    }
+
     @FXML
     private void showToday() {
+        if (!confirmLeaveCurrentPage(todayView)) {
+            return;
+        }
         todayController.refresh();
         setActive(navTodayButton, "今日", todayView);
     }
 
     @FXML
     private void showQuestionBank() {
+        if (!confirmLeaveCurrentPage(questionBankView)) {
+            return;
+        }
         setActive(navQuestionBankButton, "错题本", questionBankView);
     }
 
     @FXML
+    private void showNotebook() {
+        if (contentPane.getChildren().contains(notebookView)) {
+            return;
+        }
+        if (!confirmLeaveCurrentPage(notebookView)) {
+            return;
+        }
+        notebookController.refresh();
+        setActive(navNotebookButton, "笔记本", notebookView);
+    }
+
+    @FXML
+    private void showQuickWrite() {
+        if (contentPane.getChildren().contains(quickWriteView)) {
+            return;
+        }
+        if (!confirmLeaveCurrentPage(quickWriteView)) {
+            return;
+        }
+        quickWriteController.refresh();
+        setActive(navQuickWriteButton, "随心写", quickWriteView);
+    }
+
+    @FXML
     private void showPlan() {
+        if (!confirmLeaveCurrentPage(planView)) {
+            return;
+        }
         planController.refresh();
         setActive(navPlanButton, "计划", planView);
     }
@@ -226,23 +497,35 @@ public final class MainController {
     }
 
     private void showReviewHistory() {
+        if (!confirmLeaveCurrentPage(historyView)) {
+            return;
+        }
         historyController.refresh();
         setActive(navReviewButton, "复习", historyView);
     }
 
     private void showReviewSession() {
+        if (!confirmLeaveCurrentPage(reviewView)) {
+            return;
+        }
         reviewController.refresh();
         setActive(navReviewButton, "复习", reviewView);
     }
 
     @FXML
     private void showPomodoro() {
+        if (!confirmLeaveCurrentPage(pomodoroView)) {
+            return;
+        }
         pomodoroController.refreshTodayStats();
         setActive(navPomodoroButton, "番茄钟", pomodoroView);
     }
 
     @FXML
     private void showStats() {
+        if (!confirmLeaveCurrentPage(statisticsView)) {
+            return;
+        }
         statisticsController.refresh();
         setActive(navStatsButton, "统计", statisticsView);
     }

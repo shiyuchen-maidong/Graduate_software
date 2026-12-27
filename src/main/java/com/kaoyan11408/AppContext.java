@@ -2,6 +2,7 @@ package com.kaoyan11408;
 
 import com.kaoyan11408.db.Database;
 import com.kaoyan11408.repository.JdbcQuestionRepository;
+import com.kaoyan11408.repository.JdbcNoteRepository;
 import com.kaoyan11408.repository.JdbcSettingsRepository;
 import com.kaoyan11408.repository.JdbcStudyLogRepository;
 import com.kaoyan11408.repository.JdbcStudyPlanRepository;
@@ -10,6 +11,7 @@ import com.kaoyan11408.repository.SettingsRepository;
 import com.kaoyan11408.service.AppState;
 import com.kaoyan11408.service.CountdownService;
 import com.kaoyan11408.service.QuestionService;
+import com.kaoyan11408.service.NoteService;
 import com.kaoyan11408.service.ReviewService;
 import com.kaoyan11408.service.StudyLogService;
 import com.kaoyan11408.service.StudyPlanService;
@@ -27,6 +29,7 @@ public final class AppContext implements AutoCloseable {
     private final ReviewService reviewService;
     private final StudyPlanService studyPlanService;
     private final StudyLogService studyLogService;
+    private final NoteService noteService;
     private final SettingsRepository settingsRepository;
     private final CountdownService countdownService;
     private final AppState appState;
@@ -35,7 +38,8 @@ public final class AppContext implements AutoCloseable {
     private AppContext(Database database, QuestionRepository questionRepository,
                        QuestionService questionService, SettingsRepository settingsRepository,
                        ReviewService reviewService, StudyPlanService studyPlanService,
-                       StudyLogService studyLogService, CountdownService countdownService,
+                       StudyLogService studyLogService, NoteService noteService,
+                       CountdownService countdownService,
                        AppState appState,
                        ExecutorService backgroundExecutor) {
         this.database = database;
@@ -44,6 +48,7 @@ public final class AppContext implements AutoCloseable {
         this.reviewService = reviewService;
         this.studyPlanService = studyPlanService;
         this.studyLogService = studyLogService;
+        this.noteService = noteService;
         this.settingsRepository = settingsRepository;
         this.countdownService = countdownService;
         this.appState = appState;
@@ -61,6 +66,8 @@ public final class AppContext implements AutoCloseable {
                 new JdbcStudyPlanRepository(database), Clock.systemDefaultZone());
         StudyLogService studyLogService = new StudyLogService(
                 new JdbcStudyLogRepository(database), Clock.systemDefaultZone());
+        NoteService noteService = new NoteService(
+                new JdbcNoteRepository(database), Clock.systemDefaultZone());
         SettingsRepository settingsRepository = new JdbcSettingsRepository(database);
         CountdownService countdownService =
                 new CountdownService(settingsRepository, Clock.systemDefaultZone());
@@ -68,7 +75,7 @@ public final class AppContext implements AutoCloseable {
         ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
         return new AppContext(database, questionRepository, questionService, settingsRepository,
                 reviewService, studyPlanService, studyLogService,
-                countdownService, appState, executor);
+                noteService, countdownService, appState, executor);
     }
 
     public Database database() {
@@ -93,6 +100,10 @@ public final class AppContext implements AutoCloseable {
 
     public StudyLogService studyLogService() {
         return studyLogService;
+    }
+
+    public NoteService noteService() {
+        return noteService;
     }
 
     public SettingsRepository settingsRepository() {

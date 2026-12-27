@@ -9,6 +9,9 @@ public final class StudyConstants {
     public static final String ENGLISH = "英语";
     public static final String ALL = "全部";
     public static final List<String> SUBJECTS = List.of(MATHEMATICS, CS408, ENGLISH, "政治");
+    public static final String ADVANCED_MATH = "高等数学";
+    public static final List<String> MATH_SUBSUBJECTS =
+            List.of(ADVANCED_MATH, "线性代数", "概率论");
     public static final List<String> CS408_SUBSUBJECTS =
             List.of("数据结构", "计算机组成原理", "操作系统", "计算机网络");
     /** 按用户提供的数学目录顺序排列；章节标题本身保留教材原文。 */
@@ -52,10 +55,21 @@ public final class StudyConstants {
 
     public static List<String> chaptersFor(String subject, String subsubject) {
         if (MATHEMATICS.equals(subject)) {
-            return MATH_CHAPTERS;
+            return subsubject == null || subsubject.isBlank()
+                    || ADVANCED_MATH.equals(subsubject) ? MATH_CHAPTERS : List.of();
         }
         if (CS408.equals(subject) && subsubject != null) {
             return CS408_CHAPTERS.getOrDefault(subsubject, List.of());
+        }
+        return List.of();
+    }
+
+    public static List<String> subsubjectsFor(String subject) {
+        if (MATHEMATICS.equals(subject)) {
+            return MATH_SUBSUBJECTS;
+        }
+        if (CS408.equals(subject)) {
+            return CS408_SUBSUBJECTS;
         }
         return List.of();
     }

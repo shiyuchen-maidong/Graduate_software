@@ -10,6 +10,7 @@ import javafx.embed.swing.SwingFXUtils;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Cursor;
+import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
@@ -21,6 +22,7 @@ import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.control.TabPane;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
@@ -31,6 +33,7 @@ import javafx.scene.input.DataFormat;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.Region;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
 import javafx.stage.Modality;
@@ -1713,6 +1716,301 @@ class MainWindowSmokeTest {
         assertThat(robot.lookup("#historyMonthLabel").queryAs(Label.class).getText())
                 .isEqualTo(today.getYear() + "年" + today.getMonthValue() + "月");
         assertThat(showingChildStages("复习记录")).isEmpty();
+    }
+
+    @Test
+    void notebookSupportsSubjectTreeTypingHandwritingImagesAndSearch(FxRobot robot)
+            throws Exception {
+        Button notebookNav = robot.lookup("#navNotebookButton").queryButton();
+        robot.interact(notebookNav::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        List<Button> groupButtons = robot.lookup(".notebook-group-toggle")
+                .queryAllAs(Button.class).stream().toList();
+        assertThat(groupButtons).hasSize(4);
+        assertThat(groupButtons).extracting(Button::getText)
+                .anyMatch(text -> text.contains("数学"))
+                .anyMatch(text -> text.contains("408"))
+                .anyMatch(text -> text.contains("英语"))
+                .anyMatch(text -> text.contains("政治"));
+        assertThat(robot.lookup(".notebook-item").queryAllAs(Button.class))
+                .hasSize(3)
+                .extracting(Button::getText)
+                .anyMatch(text -> text.startsWith("高等数学"))
+                .anyMatch(text -> text.startsWith("线性代数"))
+                .anyMatch(text -> text.startsWith("概率论"));
+        Button group408 = robot.lookup("#notebookGroup-1").queryButton();
+        robot.interact(group408::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup(".notebook-item").queryAllAs(Button.class))
+                .hasSize(7)
+                .extracting(Button::getText)
+                .anyMatch(text -> text.startsWith("数据结构"))
+                .anyMatch(text -> text.startsWith("计算机组成原理"))
+                .anyMatch(text -> text.startsWith("操作系统"))
+                .anyMatch(text -> text.startsWith("计算机网络"));
+        robot.interact(robot.lookup("#notebookGroup-1").queryButton()::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup(".notebook-item").queryAllAs(Button.class)).hasSize(3);
+
+        Button addNote = robot.lookup("#addNotebookNoteButton").queryButton();
+        robot.interact(addNote::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        @SuppressWarnings("unchecked")
+        ComboBox<String> chapterBox = robot.lookup("#noteChapterBox").queryAs(ComboBox.class);
+        assertThat(chapterBox.getItems()).hasSize(StudyConstants.MATH_CHAPTERS.size() + 1);
+        assertThat(chapterBox.getItems()).containsAll(StudyConstants.MATH_CHAPTERS);
+        setText(robot, "#noteTitleField", "高数笔记");
+        Button addText = robot.lookup("#notebookAddTextButton").queryButton();
+        robot.interact(addText::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        TextArea canvasText = robot.lookup(".canvas-text-area").queryAs(TextArea.class);
+        robot.interact(() -> canvasText.setText("函数极限与连续"));
+        WaitForAsyncUtils.waitForFxEvents();
+        Node textBlockHandle = robot.lookup(".canvas-text-block .canvas-block-grip").query();
+        Region textBlockNode = robot.lookup(".canvas-text-block").queryAs(Region.class);
+        double textStartX = textBlockNode.getLayoutX();
+        MouseEvent movePress = mock(MouseEvent.class);
+        when(movePress.getButton()).thenReturn(MouseButton.PRIMARY);
+        when(movePress.getSceneX()).thenReturn(200.0);
+        when(movePress.getSceneY()).thenReturn(100.0);
+        MouseEvent moveDrag = mock(MouseEvent.class);
+        when(moveDrag.getSceneX()).thenReturn(250.0);
+        when(moveDrag.getSceneY()).thenReturn(130.0);
+        robot.interact(() -> {
+            textBlockHandle.getOnMousePressed().handle(movePress);
+            textBlockHandle.getOnMouseDragged().handle(moveDrag);
+        });
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(textBlockNode.getLayoutX()).isGreaterThan(textStartX);
+        double movedTextX = textBlockNode.getLayoutX();
+        choose(robot, "#noteChapterBox", StudyConstants.MATH_CHAPTERS.getFirst());
+
+        AtomicReference<String> originalClipboard =
+                rememberClipboardAndSetImage(robot, testImage(640, 480));
+        try {
+            Button paste = robot.lookup("#notebookPasteImageButton").queryButton();
+            robot.interact(paste::fire);
+            WaitForAsyncUtils.waitForFxEvents();
+            assertThat(robot.lookup(".canvas-image").queryAllAs(ImageView.class))
+                    .hasSize(1);
+            Button removeImage = robot.lookup(".canvas-image-block .canvas-block-delete")
+                    .queryButton();
+            robot.interact(removeImage::fire);
+            WaitForAsyncUtils.waitForFxEvents();
+            assertThat(robot.lookup(".canvas-image").queryAllAs(ImageView.class)).isEmpty();
+            robot.interact(paste::fire);
+            WaitForAsyncUtils.waitForFxEvents();
+            assertThat(robot.lookup(".canvas-image").queryAllAs(ImageView.class))
+                    .hasSize(1);
+        } finally {
+            restoreClipboard(robot, originalClipboard);
+        }
+
+        ToggleButton penTool = robot.lookup("#notebookPenButton").queryAs(ToggleButton.class);
+        robot.interact(penTool::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        Canvas inkCanvas = robot.lookup("#notebookInkCanvas").queryAs(Canvas.class);
+        drawOnCanvas(robot, inkCanvas);
+        Button save = robot.lookup("#saveNoteButton").queryButton();
+        robot.interact(save::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(scalar("SELECT COUNT(*) FROM notebook_notes WHERE title='高数笔记'"))
+                .isEqualTo(1);
+        assertThat(scalar("SELECT COUNT(*) FROM notebook_notes "
+                + "WHERE length(ink_data) > 0")).isEqualTo(1);
+        assertThat(scalar("SELECT COUNT(*) FROM notebook_notes "
+                + "WHERE length(canvas_data) > 0")).isEqualTo(1);
+        assertThat(scalar("SELECT COUNT(*) FROM notebook_note_images")).isEqualTo(1);
+        assertThat(robot.lookup("#notebookNoteList").queryListView().getItems()).hasSize(1);
+        saveNodeSnapshot(robot.lookup("#root").query(), "phase10-notebook-canvas.png");
+
+        setText(robot, "#notebookSearchField", "不存在的关键词");
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#notebookNoteList").queryListView().getItems()).isEmpty();
+        setText(robot, "#notebookSearchField", "极限");
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#notebookNoteList").queryListView().getItems()).hasSize(1);
+        saveNodeSnapshot(robot.lookup("#root").query(), "phase10-notebook-search.png");
+
+        Button today = robot.lookup("#navTodayButton").queryButton();
+        robot.interact(today::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        robot.interact(notebookNav::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#noteTitleField").queryAs(TextField.class).getText())
+                .isEqualTo("高数笔记");
+        assertThat(robot.lookup(".canvas-text-area").queryAs(TextArea.class).getText())
+                .isEqualTo("函数极限与连续");
+        assertThat(robot.lookup(".canvas-image").queryAllAs(ImageView.class)).hasSize(1);
+        Region reloadedText = robot.lookup(".canvas-text-block").queryAs(Region.class);
+        assertThat(Math.abs(reloadedText.getLayoutX() - movedTextX)).isLessThan(1.0);
+    }
+
+    @Test
+    void quickWriteSupportsScratchTextHandwritingImagesAndPersists(FxRobot robot)
+            throws Exception {
+        Button quickNav = robot.lookup("#navQuickWriteButton").queryButton();
+        robot.interact(quickNav::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#quickNoteList").queryListView().getItems()).isEmpty();
+        assertThat(robot.lookup("#quickEditorBox").query().isDisabled()).isTrue();
+        Button add = robot.lookup("#addQuickNoteButton").queryButton();
+        robot.interact(add::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(scalar("SELECT COUNT(*) FROM quick_notes")).isEqualTo(1);
+        assertThat(robot.lookup("#quickEditorBox").query().isDisabled()).isFalse();
+        assertThat(robot.lookup("#quickTitleField").queryAs(TextField.class).getText()).isEmpty();
+        Button addText = robot.lookup("#quickAddTextButton").queryButton();
+        robot.interact(addText::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        TextArea canvasText = robot.lookup(".canvas-text-area").queryAs(TextArea.class);
+        robot.interact(() -> canvasText.setText("突然想到：极限的保号性"));
+        WaitForAsyncUtils.waitForFxEvents();
+
+        AtomicReference<String> originalClipboard =
+                rememberClipboardAndSetImage(robot, testImage(640, 480));
+        try {
+            Button paste = robot.lookup("#quickPasteImageButton").queryButton();
+            robot.interact(paste::fire);
+            WaitForAsyncUtils.waitForFxEvents();
+            assertThat(robot.lookup(".canvas-image").queryAllAs(ImageView.class))
+                    .hasSize(1);
+        } finally {
+            restoreClipboard(robot, originalClipboard);
+        }
+        ToggleButton penTool = robot.lookup("#quickPenButton").queryAs(ToggleButton.class);
+        robot.interact(penTool::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        drawOnCanvas(robot, robot.lookup("#quickInkCanvas").queryAs(Canvas.class));
+        Button save = robot.lookup("#quickSaveButton").queryButton();
+        robot.interact(save::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(scalar("SELECT COUNT(*) FROM quick_notes WHERE content='突然想到：极限的保号性' "
+                + "AND title='' AND length(ink_data) > 0 AND length(canvas_data) > 0")).isEqualTo(1);
+        assertThat(scalar("SELECT COUNT(*) FROM quick_note_images")).isEqualTo(1);
+        assertThat(robot.lookup("#quickNoteList").queryListView().getItems()).hasSize(1);
+        saveNodeSnapshot(robot.lookup("#root").query(), "phase10-quick-write-canvas.png");
+
+        setText(robot, "#quickSearchField", "保号性");
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#quickNoteList").queryListView().getItems()).hasSize(1);
+        assertThat(robot.lookup("#quickListCountLabel").queryAs(Label.class).getText())
+                .isEqualTo("共 1 条");
+        setText(robot, "#quickSearchField", "没有这个内容");
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#quickNoteList").queryListView().getItems()).isEmpty();
+        assertThat(robot.lookup("#quickListCountLabel").queryAs(Label.class).getText())
+                .isEqualTo("共 0 条");
+        setText(robot, "#quickSearchField", "");
+
+        Button today = robot.lookup("#navTodayButton").queryButton();
+        robot.interact(today::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        robot.interact(quickNav::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup(".canvas-text-area").queryAs(TextArea.class).getText())
+                .isEqualTo("突然想到：极限的保号性");
+        assertThat(robot.lookup(".canvas-image").queryAllAs(ImageView.class)).hasSize(1);
+    }
+
+    @Test
+    void notebookWarnsBeforeSwitchingOrLeavingWithUnsavedChanges(FxRobot robot)
+            throws Exception {
+        Button notebookNav = robot.lookup("#navNotebookButton").queryButton();
+        robot.interact(notebookNav::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        Button addNote = robot.lookup("#addNotebookNoteButton").queryButton();
+        robot.interact(addNote::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        setText(robot, "#noteTitleField", "提醒测试");
+        Button addText = robot.lookup("#notebookAddTextButton").queryButton();
+        robot.interact(addText::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        setText(robot, ".canvas-text-area", "原内容");
+        Button save = robot.lookup("#saveNoteButton").queryButton();
+        robot.interact(save::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(scalar("SELECT COUNT(*) FROM notebook_notes WHERE title='提醒测试'"))
+                .isEqualTo(1);
+        setText(robot, "#noteTitleField", "修改但未保存");
+
+        Button linear = robot.lookup(".notebook-item").queryAllAs(Button.class).stream()
+                .filter(button -> button.getText().startsWith("线性代数"))
+                .findFirst().orElseThrow();
+        Platform.runLater(linear::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> !robot.lookup("#unsavedCancelButton").queryAll().isEmpty());
+        assertThat(robot.lookup(".confirm-title").queryAs(Label.class).getText())
+                .contains("提醒测试").contains("未保存");
+        Button cancel = robot.lookup("#unsavedCancelButton").queryButton();
+        robot.interact(cancel::fire);
+        WaitForAsyncUtils.waitFor(2, TimeUnit.SECONDS,
+                () -> robot.lookup("#unsavedCancelButton").queryAll().isEmpty());
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#noteTitleField").queryAs(TextField.class).getText())
+                .isEqualTo("修改但未保存");
+        assertThat(robot.lookup(".notebook-item.selected").queryAs(Button.class).getText())
+                .startsWith("高等数学");
+
+        Platform.runLater(linear::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> !robot.lookup("#unsavedSaveButton").queryAll().isEmpty());
+        Button saveAndSwitch = robot.lookup("#unsavedSaveButton").queryButton();
+        robot.interact(saveAndSwitch::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> robot.lookup("#noteTitleField").queryAs(TextField.class).getText().isEmpty());
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(scalar("SELECT COUNT(*) FROM notebook_notes "
+                + "WHERE title='修改但未保存'")).isEqualTo(1);
+
+        Button math = robot.lookup(".notebook-item").queryAllAs(Button.class).stream()
+                .filter(button -> button.getText().startsWith("高等数学"))
+                .findFirst().orElseThrow();
+        robot.interact(math::fire);
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#noteTitleField").queryAs(TextField.class).getText())
+                .isEqualTo("修改但未保存");
+        setText(robot, ".canvas-text-area", "离开前的修改");
+        Button today = robot.lookup("#navTodayButton").queryButton();
+        Platform.runLater(today::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> !robot.lookup("#unsavedCancelButton").queryAll().isEmpty());
+        Button cancelLeave = robot.lookup("#unsavedCancelButton").queryButton();
+        robot.interact(cancelLeave::fire);
+        WaitForAsyncUtils.waitFor(2, TimeUnit.SECONDS,
+                () -> robot.lookup("#unsavedCancelButton").queryAll().isEmpty());
+        WaitForAsyncUtils.waitForFxEvents();
+        assertThat(robot.lookup("#notebookRoot").queryAll()).hasSize(1);
+        assertThat(robot.lookup(".canvas-text-area").queryAs(TextArea.class).getText())
+                .isEqualTo("离开前的修改");
+
+        Platform.runLater(today::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> !robot.lookup("#unsavedDiscardButton").queryAll().isEmpty());
+        Button discard = robot.lookup("#unsavedDiscardButton").queryButton();
+        robot.interact(discard::fire);
+        WaitForAsyncUtils.waitFor(3, TimeUnit.SECONDS,
+                () -> robot.lookup("#notebookRoot").queryAll().isEmpty());
+        assertThat(robot.lookup("#todayRoot").queryAll()).hasSize(1);
+    }
+
+    private static void drawOnCanvas(FxRobot robot, Canvas canvas) {
+        MouseEvent press = mock(MouseEvent.class);
+        when(press.getButton()).thenReturn(MouseButton.PRIMARY);
+        when(press.getX()).thenReturn(36.0);
+        when(press.getY()).thenReturn(40.0);
+        MouseEvent drag = mock(MouseEvent.class);
+        when(drag.getButton()).thenReturn(MouseButton.PRIMARY);
+        when(drag.getX()).thenReturn(170.0);
+        when(drag.getY()).thenReturn(120.0);
+        MouseEvent release = mock(MouseEvent.class);
+        when(release.getButton()).thenReturn(MouseButton.PRIMARY);
+        robot.interact(() -> {
+            canvas.getOnMousePressed().handle(press);
+            canvas.getOnMouseDragged().handle(drag);
+            canvas.getOnMouseReleased().handle(release);
+        });
+        WaitForAsyncUtils.waitForFxEvents();
     }
 
     private static void openAddDialog(FxRobot robot) throws Exception {

@@ -7,7 +7,9 @@ import javafx.application.Application;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.paint.Color;
 import javafx.stage.Stage;
+import javafx.stage.StageStyle;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -31,6 +33,10 @@ public final class App extends Application {
         Parent root = loader.load();
         Scene scene = new Scene(root, 1460, 900);
         scene.getStylesheets().add(App.class.getResource("/css/app.css").toExternalForm());
+        scene.setFill(Color.web("#f4efe3"));
+        if (stage.getStyle() != StageStyle.UNDECORATED) {
+            stage.initStyle(StageStyle.UNDECORATED);
+        }
         stage.setTitle("考研 11408 备考");
         stage.setMinWidth(1240);
         stage.setMinHeight(780);
